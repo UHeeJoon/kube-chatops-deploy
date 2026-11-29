@@ -1,8 +1,12 @@
-# n8n(aiops/n8n-actions) 이 demo 에서 할 수 있는 보안 조치.
-# - WF-02 선 조치: 파드 조회 → 라벨 교체(patch)로 격리
-# - WF-03 승인 조치: 격리 파드 삭제 (워크플로가 격리 라벨이 붙은 파드인지 확인한 뒤에만 부른다)
-# - WF-03 승인 조치: demo-app 재시작 (operator 가 Slack 버튼으로 승인했을 때만)
-# 다른 Deployment 나 Service 는 바꿀 수 없다. 격리는 파드 라벨만으로 한다.
+# 조치 계정(aiops/n8n-actions)이 이 네임스페이스에서 조치할 수 있게 한다. 이 RoleBinding 이 곧 "네임스페이스 단위 허용" 이다.
+# 다른 네임스페이스를 조치 대상으로 넣으려면 그 네임스페이스에 이 파일과 quarantine.yaml 을 같은 내용으로 둔다 (코드 수정 없음).
+# 어떤 Deployment 를 조치할 수 있는지는 여기 적지 않는다. Deployment 가 어노테이션으로 선언한다:
+#   kube-chatops.io/actions: "restart,scale,rollback"
+# Role 은 종류까지만 좁히고, 그 아래는 승인 정책이 API 서버에서 막는다
+# (homelab components/platform/rbac/kube-chatops-actions-policy.yaml):
+#   Deployment: 허용을 선언한 것의 재시작 표시만. 이미지·replicas·라벨·어노테이션 변경은 거절
+#   파드      : 라벨·어노테이션 변경만(격리). 삭제는 격리 라벨이 붙은 파드만
+# 증설·롤백은 클러스터 권한이 아니라 배포 저장소 커밋으로 한다.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -13,11 +17,9 @@ rules:
     resources: [pods]
     # list: 자동 격리 전에 이미 격리된 파드 수를 센다 (상한 3. 새 파드마다 걸리는 오탐이면 격리가 끝없이 쌓인다, 11-28)
     verbs: [get, list, patch, delete]
-  # WF-03 승인 조치: 재시작 (파드 템플릿 어노테이션 patch). 이름을 지정한 Deployment 만.
-  # 증설·롤백은 클러스터 권한이 아니라 배포 저장소 커밋으로 한다.
+  # WF-03 승인 조치: 재시작 (파드 템플릿 어노테이션 patch). get 은 허용 선언(어노테이션)을 읽는 데 쓴다.
   - apiGroups: [apps]
     resources: [deployments]
-    resourceNames: [demo-app]
     verbs: [get, patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

@@ -18,7 +18,8 @@ metadata:
     kubernetes.io/service-account.name: n8n-mlops
 type: kubernetes.io/service-account-token
 ---
-# 보안 선 조치(WF-02 격리)와 승인 조치(WF-03 격리 파드 삭제)에 쓰는 신원. 권한은 demo/security/rbac.yaml (demo 파드 조회·라벨 변경·삭제만).
+# 선 조치(WF-02 격리)와 승인 조치(WF-03 재시작·격리 파드 삭제)에 쓰는 신원. 권한은 조치 대상 네임스페이스의 RoleBinding 이 준다
+# (지금은 demo/security/rbac.yaml 하나). 할 수 있는 변경은 homelab 의 승인 정책 kube-chatops-actions-* 가 다시 좁힌다.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
