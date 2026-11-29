@@ -54,6 +54,8 @@ spec:
               valueFrom: { secretKeyRef: { name: mcp-runbook, key: token } }
             # 사건 보고를 여기로 보내 similar_incidents 가 찾게 한다
             - { name: RUNBOOK_INGEST_URL, value: "http://mcp-runbook.aiops.svc:8080/ingest" }
+            # 작업 대기열: 조사 결과를 보낼 n8n webhook (WF-02 '조사 결과'). 인증은 n8n 이 에이전트를 부를 때 쓰는 것과 같은 토큰이다
+            - { name: JOB_CALLBACK_URL, value: "http://n8n.aiops.svc:5678/webhook/job-result" }
           resources:
             requests: { cpu: 100m, memory: 256Mi }
             limits: { memory: 768Mi }

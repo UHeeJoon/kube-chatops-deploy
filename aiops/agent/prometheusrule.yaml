@@ -38,11 +38,32 @@ spec:
             summary: '오늘 LLM 예산의 {{ $value | humanizePercentage }} 사용'
             description: '예산을 다 쓰면 자정(Asia/Seoul)까지 조사가 "예산 소진" 답만 낸다. 같은 알림이 반복해서 조사를 일으키고 있는지 LLM 비용 대시보드에서 본다.'
         - alert: AiopsInvestigationFailing
-          expr: sum(increase(agent_requests_total{api="investigate", status=~"5..|429"}[30m])) >= 2
+          expr: sum(increase(agent_requests_total{api=~"investigate|jobs", status=~"5..|429"}[30m])) >= 2
           labels: { severity: warning }
           annotations:
             summary: '최근 30분 조사 {{ $value | printf "%.0f" }}건이 실패하거나 예산으로 거절됨'
             description: '에이전트 로그(kubectl -n aiops logs deploy/agent)에서 원인을 본다. 429 는 예산 소진, 5xx 는 LLM API·DB·코드 오류다.'
+        # 작업 대기열 (11-29): 접수와 처리를 나눈 뒤에는 "받았는데 처리되지 않는" 상태가 생길 수 있다
+        - alert: AiopsJobsWaiting
+          expr: max(agent_job_oldest_queued_seconds) > 300
+          for: 2m
+          labels: { severity: warning }
+          annotations:
+            summary: '조사 작업이 {{ $value | humanizeDuration }} 째 대기 중'
+            description: '워커가 작업을 꺼내지 못하고 있다. 앞의 조사가 오래 걸리거나(동시 2건) 워커가 멈췄다. 에이전트 로그와 agent_jobs 지표(queued, running)를 본다.'
+        - alert: AiopsJobResultUndelivered
+          expr: max(agent_jobs{state="undelivered"}) > 0
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: '끝난 조사 {{ $value | printf "%.0f" }}건의 결과가 Slack 으로 전달되지 않음'
+            description: '에이전트가 n8n webhook(job-result)으로 결과를 보내지 못했다. n8n 상태와 WF-02 가 켜져 있는지 확인한다. 결과는 에이전트 DB(agent_jobs)에 남아 있다.'
+        - alert: AiopsJobsRetried
+          expr: sum(increase(agent_job_outcomes_total{outcome=~"retried|failed"}[30m])) > 0
+          labels: { severity: warning }
+          annotations:
+            summary: '조사 작업이 중간에 끊겨 다시 처리되거나 실패함 (30분에 {{ $value | printf "%.0f" }}건)'
+            description: '에이전트 파드가 조사 도중 죽었거나(OOM, 노드 장애) 조사가 예외로 끝났다. kubectl -n aiops get pod 의 재시작 횟수와 에이전트 로그를 본다.'
         - alert: AiopsSlackForwardFailing
           expr: sum(increase(gateway_forward_failures_total[15m])) > 0
           labels: { severity: warning }
