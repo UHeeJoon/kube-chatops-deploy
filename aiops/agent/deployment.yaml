@@ -1,4 +1,4 @@
-# agent: LangGraph 조사 에이전트. n8n 이 /route, /investigate 를 호출한다 (Bearer 토큰).
+# agent: LangGraph 조사 에이전트. n8n 이 /route 로 의도를 분류하고 /jobs 로 조사를 대기열에 넣는다 (Bearer 토큰). 결과는 에이전트가 n8n webhook 으로 보낸다.
 # 상태(대화 체크포인트, 일일 비용 장부, 작업 대기열)는 aiops-pg 의 agent DB. 파드는 상태가 없다.
 # 파드 둘을 노드에 하나씩 둔다. 작업은 DB 대기열에서 꺼내므로(FOR UPDATE SKIP LOCKED) 두 파드가 같은 작업을 잡지 않고,
 # 한 파드나 노드가 죽으면 남은 파드가 계속 조사하고 죽은 파드가 잡고 있던 작업도 60초 뒤 가져간다.
@@ -35,6 +35,9 @@ spec:
       containers:
         - name: app
           image: ghcr.io/uheejoon/kube-chatops/agent@sha256:b3ae730e8f50c0985c5687cebeaccb94dd7001af1c7803c3b15b23e61478870e
+          lifecycle:
+            preStop: # 서비스 목록에서 빠지기 전에 닫으면 그 사이 들어온 접수 요청이 거절된다. 잠깐 기다렸다 내려간다
+              sleep: { seconds: 5 }
           ports:
             - { name: http, containerPort: 8080 }
             - { name: metrics, containerPort: 9090 }
