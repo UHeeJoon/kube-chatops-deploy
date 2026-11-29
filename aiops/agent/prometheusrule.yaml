@@ -57,7 +57,13 @@ spec:
           labels: { severity: warning }
           annotations:
             summary: '끝난 조사 {{ $value | printf "%.0f" }}건의 결과가 Slack 으로 전달되지 않음'
-            description: '에이전트가 n8n webhook(job-result)으로 결과를 보내지 못했다. n8n 상태와 WF-02 가 켜져 있는지 확인한다. 결과는 에이전트 DB(agent_jobs)에 남아 있다.'
+            description: '에이전트가 n8n webhook(job-result)으로 결과를 보내지 못했다. n8n 상태와 WF-02 가 켜져 있는지 확인한다. 결과는 에이전트 DB(agent_jobs)에 남아 있고 24시간 동안 다시 보낸다.'
+        - alert: AiopsJobResultAbandoned
+          expr: max(agent_job_results_abandoned) > 0
+          labels: { severity: warning }
+          annotations:
+            summary: '조사 결과 {{ $value | printf "%.0f" }}건을 24시간 동안 전달하지 못해 포기함'
+            description: 'Slack 에 가지 않은 조사 결과가 있다. 내용은 에이전트 DB(agent_jobs.result)와 사건 기록(사건 목록)에 남아 있다. 행이 정리되는 7일 뒤 이 알림은 꺼진다.'
         - alert: AiopsJobsRetried
           expr: sum(increase(agent_job_outcomes_total{outcome=~"retried|failed"}[30m])) > 0
           labels: { severity: warning }
