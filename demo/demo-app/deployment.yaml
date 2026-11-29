@@ -4,6 +4,11 @@ metadata:
   name: demo-app
   namespace: demo
   labels: { app.kubernetes.io/name: demo-app, app.kubernetes.io/part-of: kube-chatops }
+  annotations:
+    # Slack 승인 버튼으로 실행할 수 있는 조치. 이 표시가 없는 Deployment 는 조치 대상이 아니다 (WF-03 과 승인 정책이 확인).
+    kube-chatops.io/actions: "restart,scale,rollback"
+    # 증설·롤백이 고치는 파일 (이 저장소 기준 경로)
+    kube-chatops.io/manifest: "demo/demo-app/deployment.yaml"
 spec:
   replicas: 2
   revisionHistoryLimit: 5
