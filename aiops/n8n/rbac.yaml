@@ -1,22 +1,12 @@
 # WF-04 가 Slack 재학습 버튼으로 mlops 에 Workflow 를 만들 때 쓰는 신원.
 # 권한은 mlops/pipeline/rbac.yaml (Workflow create 만). n8n 파드에는 토큰을 마운트하지 않고(automount 꺼짐),
-# 아래 Secret 의 토큰을 init 컨테이너가 n8n 자격 증명으로 넣는다.
+# 토큰은 n8n 파드가 TokenRequest 로 받아 자격 증명으로 넣는다 (k8s-tokens.yaml).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: n8n-mlops
   namespace: aiops
 automountServiceAccountToken: false
----
-# 만료 없는 토큰. 교체하려면 이 Secret 을 지우면 Argo CD 가 다시 만들고 새 토큰이 채워진다 (n8n 재시작 필요).
-apiVersion: v1
-kind: Secret
-metadata:
-  name: n8n-mlops-token
-  namespace: aiops
-  annotations:
-    kubernetes.io/service-account.name: n8n-mlops
-type: kubernetes.io/service-account-token
 ---
 # 선 조치(WF-02 격리)와 승인 조치(WF-03 재시작·격리 파드 삭제)에 쓰는 신원. 권한은 조치 대상 네임스페이스의 RoleBinding 이 준다
 # (지금은 demo/security/rbac.yaml 하나). 할 수 있는 변경은 homelab 의 승인 정책 kube-chatops-actions-* 가 다시 좁힌다.
@@ -27,11 +17,36 @@ metadata:
   namespace: aiops
 automountServiceAccountToken: false
 ---
+# n8n 파드 자신의 신원. 할 수 있는 것은 위 두 계정의 짧은 토큰을 받는 것뿐이다 (12-03: 만료 없는 토큰 Secret 을 없앴다).
+# 이 계정의 토큰은 n8n 본 컨테이너가 아니라 init·token-refresh 컨테이너에만 마운트한다.
 apiVersion: v1
-kind: Secret
+kind: ServiceAccount
 metadata:
-  name: n8n-actions-token
+  name: n8n
   namespace: aiops
-  annotations:
-    kubernetes.io/service-account.name: n8n-actions
-type: kubernetes.io/service-account-token
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: n8n-token-request
+  namespace: aiops
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts/token]
+    resourceNames: [n8n-actions, n8n-mlops]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: n8n-token-request
+  namespace: aiops
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: n8n-token-request
+subjects:
+  - kind: ServiceAccount
+    name: n8n
+    namespace: aiops

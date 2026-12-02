@@ -1,0 +1,77 @@
+# 조치 계정(n8n-actions, n8n-mlops)의 토큰을 TokenRequest 로 받아 n8n 자격 증명에 넣는 스크립트 (12-03, 보안 검토 18).
+# 예전에는 만료 없는 ServiceAccount 토큰 Secret 을 썼다. 지금은:
+#   - 토큰은 24시간짜리이고 이 n8n 파드에 묶인다 (파드가 지워지면 바로 무효).
+#   - init 컨테이너가 한 번, token-refresh 컨테이너가 1시간마다 새로 받아 자격 증명을 덮어쓴다 (ID 고정).
+#   - 토큰을 받을 수 있는 것은 n8n 파드의 ServiceAccount(n8n) 뿐이고, 그 토큰은 이 두 컨테이너에만 마운트된다.
+# 토큰 값은 로그에 쓰지 않는다. 실패하면 이전 토큰이 만료(24시간)될 때까지 그대로 쓰인다.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: n8n-k8s-tokens
+  namespace: aiops
+data:
+  k8s-tokens.js: |
+    const fs = require("fs"), https = require("https"), { spawnSync } = require("child_process");
+    const API = "https://kubernetes.default.svc";
+    const SA_DIR = "/var/run/secrets/n8n-sa";
+    const HOURS = 24;
+    const CREDS = [
+      ["kck8sactions0001", "kubernetes: demo 보안 조치", "n8n-actions"],
+      ["kck8smlops000001", "kubernetes: mlops 워크플로 제출", "n8n-mlops"],
+    ];
+
+    function request(sa) {
+      const body = JSON.stringify({ apiVersion: "authentication.k8s.io/v1", kind: "TokenRequest", spec: {
+        expirationSeconds: HOURS * 3600,
+        boundObjectRef: { apiVersion: "v1", kind: "Pod", name: process.env.POD_NAME, uid: process.env.POD_UID } } });
+      return new Promise((resolve, reject) => {
+        const req = https.request(`${API}/api/v1/namespaces/aiops/serviceaccounts/${sa}/token`, {
+          method: "POST", ca: fs.readFileSync(`${SA_DIR}/ca.crt`), timeout: 15000,
+          headers: { Authorization: "Bearer " + fs.readFileSync(`${SA_DIR}/token`, "utf8").trim(), "Content-Type": "application/json" },
+        }, res => {
+          let data = "";
+          res.on("data", d => (data += d));
+          res.on("end", () => {
+            if (res.statusCode !== 201) return reject(new Error(`${sa}: TokenRequest ${res.statusCode}`));
+            const token = JSON.parse(data).status?.token;
+            token ? resolve(token) : reject(new Error(`${sa}: 응답에 토큰 없음`));
+          });
+        });
+        req.on("timeout", () => req.destroy(new Error(`${sa}: 시간 초과`)));
+        req.on("error", reject);
+        req.end(body);
+      });
+    }
+
+    async function refresh() {
+      const out = [];
+      for (const [id, name, sa] of CREDS) {
+        try {
+          out.push({ id, name, type: "httpHeaderAuth", data: { name: "Authorization", value: "Bearer " + await request(sa) } });
+        } catch (e) {
+          console.log("토큰 받기 실패:", e.message);
+        }
+      }
+      if (!out.length) return false;
+      const file = "/import/k8s-credentials.json";
+      fs.writeFileSync(file, JSON.stringify(out), { mode: 0o600 });
+      try {
+        const r = spawnSync("n8n", ["import:credentials", `--input=${file}`], { stdio: ["ignore", "ignore", "inherit"] });
+        if (r.status !== 0) { console.log("자격 증명 넣기 실패:", r.status); return false; }
+      } finally {
+        fs.rmSync(file, { force: true });
+      }
+      console.log(new Date().toISOString(), "토큰 갱신:", out.map(x => x.name).join(", "), `(${HOURS}시간)`);
+      return out.length === CREDS.length;
+    }
+
+    (async () => {
+      if (process.argv[2] !== "loop") {
+        // init: 실패해도 n8n 본체는 뜨게 한다 (나머지 기능은 살아 있어야 함). 갱신 컨테이너가 곧 다시 시도한다.
+        await refresh();
+        return;
+      }
+      for (;;) {
+        await new Promise(r => setTimeout(r, (await refresh().catch(() => false)) ? 3600e3 : 300e3));
+      }
+    })();

@@ -18,6 +18,7 @@ spec:
       annotations:
         kube-chatops/workflows-sha: 689110b59a71abd4
     spec:
+      serviceAccountName: n8n # 권한: 조치 계정 토큰 받기만 (rbac.yaml). 토큰은 init·token-refresh 에만 마운트
       automountServiceAccountToken: false
       enableServiceLinks: false # Service 이름이 n8n 이라 N8N_PORT=tcp://... 환경 변수가 생겨 n8n 설정과 충돌한다
       securityContext:
@@ -42,9 +43,7 @@ spec:
                   ["kchookchat000001", "webhook: chat-gateway", "CHAT_WEBHOOK_TOKEN"],
                   ["kchookalert00001", "webhook: alertmanager", "ALERT_WEBHOOK_TOKEN"],
                   ["kchookmlops00001", "webhook: 학습 파이프라인", "MLOPS_WEBHOOK_TOKEN"],
-                  ["kck8smlops000001", "kubernetes: mlops 워크플로 제출", "K8S_TOKEN"],
                   ["kcgithubdeploy01", "github: kube-chatops-deploy", "GITHUB_TOKEN"],
-                  ["kck8sactions0001", "kubernetes: demo 보안 조치", "K8S_ACTIONS_TOKEN"],
                 ];
                 // 토큰이 아직 없으면(예: Vault 에 알림 토큰 미등록) 무작위 값으로 만든다.
                 // 워크플로는 정상 게시되고, 그 webhook 은 진짜 토큰이 들어올 때까지 모든 요청을 거절한다.
@@ -58,6 +57,8 @@ spec:
               '
               n8n import:credentials --input=/import/credentials.json
               rm -f /import/credentials.json
+              # 조치 계정(kubernetes) 자격 증명: TokenRequest 로 받은 24시간 토큰 (k8s-tokens.yaml)
+              node /scripts/k8s-tokens.js
               n8n import:workflow --separate --input=/workflows
               # 단일 인스턴스 모드에서는 import 가 활성화를 못 한다 → JSON 에 active: true 인 것만 게시(publish).
               # 하위 워크플로가 먼저 게시돼 있어야 해서 번호 역순(99 → 02 → 01)으로 한다
@@ -90,10 +91,11 @@ spec:
               valueFrom: { secretKeyRef: { name: n8n-mlops-webhook, key: token, optional: true } }
             - name: GITHUB_TOKEN # kube-chatops-deploy 만 Contents 읽기·쓰기 (fine-grained PAT)
               valueFrom: { secretKeyRef: { name: n8n-github, key: token, optional: true } }
-            - name: K8S_TOKEN # ServiceAccount n8n-mlops: mlops 에 Workflow 만들기만 (mlops/pipeline/rbac.yaml)
-              valueFrom: { secretKeyRef: { name: n8n-mlops-token, key: token, optional: true } }
-            - name: K8S_ACTIONS_TOKEN # ServiceAccount n8n-actions: demo 파드 조회·라벨 변경·삭제만 (demo/security/rbac.yaml)
-              valueFrom: { secretKeyRef: { name: n8n-actions-token, key: token, optional: true } }
+            # 조치 계정 토큰을 이 파드에 묶어 받는다 (파드가 지워지면 무효)
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: POD_UID
+              valueFrom: { fieldRef: { fieldPath: metadata.uid } }
           resources:
             requests: { cpu: 100m, memory: 256Mi }
             limits: { memory: 768Mi }
@@ -106,6 +108,8 @@ spec:
             - { name: tmp, mountPath: /tmp }
             - { name: import, mountPath: /import }
             - { name: workflows, mountPath: /workflows, readOnly: true }
+            - { name: k8s-tokens, mountPath: /scripts, readOnly: true }
+            - { name: sa-token, mountPath: /var/run/secrets/n8n-sa, readOnly: true }
       containers:
         - name: n8n
           image: docker.io/n8nio/n8n:2.49.6@sha256:a1a9955a4a9e5dd9fa65a62f59e0751351b45b9e5cd2c17e6e330a8d0026cad8
@@ -160,6 +164,38 @@ spec:
             - { name: home, mountPath: /home/node } # .n8n, .cache (정적 파일 생성) 모두 여기
             - { name: tmp, mountPath: /tmp }
             - { name: k8s-ca, mountPath: /etc/k8s-ca, readOnly: true }
+        # 조치 계정 토큰을 1시간마다 새로 받아 자격 증명을 덮어쓴다 (토큰은 24시간짜리). n8n 은 실행할 때마다 DB 에서 자격 증명을 읽는다.
+        - name: token-refresh
+          image: docker.io/n8nio/n8n:2.49.6@sha256:a1a9955a4a9e5dd9fa65a62f59e0751351b45b9e5cd2c17e6e330a8d0026cad8
+          command: [node, /scripts/k8s-tokens.js, loop]
+          env:
+            - { name: DB_TYPE, value: postgresdb }
+            - { name: DB_POSTGRESDB_HOST, value: aiops-pg-rw.aiops.svc }
+            - { name: DB_POSTGRESDB_PORT, value: "5432" }
+            - { name: DB_POSTGRESDB_DATABASE, value: n8n }
+            - name: DB_POSTGRESDB_USER
+              valueFrom: { secretKeyRef: { name: aiops-pg-n8n, key: username } }
+            - name: DB_POSTGRESDB_PASSWORD
+              valueFrom: { secretKeyRef: { name: aiops-pg-n8n, key: password } }
+            - name: N8N_ENCRYPTION_KEY
+              valueFrom: { secretKeyRef: { name: n8n, key: encryption_key } }
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: POD_UID
+              valueFrom: { fieldRef: { fieldPath: metadata.uid } }
+          resources:
+            requests: { cpu: 10m, memory: 64Mi }
+            limits: { memory: 512Mi } # 갱신할 때 n8n CLI 가 잠깐 뜬다
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: refresh-home, mountPath: /home/node }
+            - { name: tmp, mountPath: /tmp }
+            - { name: import, mountPath: /import }
+            - { name: k8s-tokens, mountPath: /scripts, readOnly: true }
+            - { name: sa-token, mountPath: /var/run/secrets/n8n-sa, readOnly: true }
       volumes:
         - { name: home, emptyDir: { sizeLimit: 256Mi } }
         - { name: tmp, emptyDir: { sizeLimit: 256Mi } }
@@ -168,3 +204,12 @@ spec:
           configMap: { name: n8n-workflows }
         - name: k8s-ca
           configMap: { name: kube-root-ca.crt } # 모든 ns 에 자동으로 있는 클러스터 CA
+        - { name: refresh-home, emptyDir: { sizeLimit: 64Mi } }
+        - name: k8s-tokens
+          configMap: { name: n8n-k8s-tokens }
+        # n8n ServiceAccount 의 토큰 (kubelet 이 1시간마다 바꾼다). init·token-refresh 에만 마운트
+        - name: sa-token
+          projected:
+            sources:
+              - serviceAccountToken: { path: token, expirationSeconds: 3600 }
+              - configMap: { name: kube-root-ca.crt, items: [{ key: ca.crt, path: ca.crt }] }
