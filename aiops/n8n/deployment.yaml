@@ -16,7 +16,7 @@ spec:
     metadata:
       labels: { app.kubernetes.io/name: n8n, app.kubernetes.io/part-of: kube-chatops }
       annotations:
-        kube-chatops/workflows-sha: 689110b59a71abd4
+        kube-chatops/workflows-sha: cd0c374efbe2f324
     spec:
       serviceAccountName: n8n # 권한: 조치 계정 토큰 받기만 (rbac.yaml). 토큰은 init·token-refresh 에만 마운트
       automountServiceAccountToken: false
