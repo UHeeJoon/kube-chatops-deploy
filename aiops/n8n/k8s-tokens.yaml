@@ -72,6 +72,7 @@ data:
         return;
       }
       for (;;) {
-        await new Promise(r => setTimeout(r, (await refresh().catch(() => false)) ? 3600e3 : 300e3));
+        const ok = await refresh().catch(() => false);
+        await new Promise(r => setTimeout(r, ok ? 3600e3 : 300e3));
       }
     })();
