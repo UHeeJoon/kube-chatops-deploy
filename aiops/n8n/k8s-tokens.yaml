@@ -68,7 +68,7 @@ data:
     (async () => {
       if (process.argv[2] !== "loop") {
         // init: 실패해도 n8n 본체는 뜨게 한다 (나머지 기능은 살아 있어야 함). 갱신 컨테이너가 곧 다시 시도한다.
-        await refresh();
+        await refresh().catch(e => console.log("토큰 갱신 실패:", e.message));
         return;
       }
       for (;;) {
