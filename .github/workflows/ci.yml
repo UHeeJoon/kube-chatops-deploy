@@ -16,23 +16,31 @@ concurrency:
 
 env:
   OWN_IMAGE: ghcr.io/uheejoon/
-  SIGNER: ^https://github\.com/UHeeJoon/kube-chatops/\.github/workflows/.+@refs/heads/main$
+  # 클러스터의 Kyverno 와 같은 서명자: kube-chatops 의 build.yml 이 main 에서 만든 이미지만
+  SIGNER: ^https://github\.com/UHeeJoon/kube-chatops/\.github/workflows/build\.yml@refs/heads/main$
 
 jobs:
   secret-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # Argo CD 의 directory 소스는 .yml·.json 도 적용하고, kustomization·Chart.yaml 이 있으면 kustomize·Helm 으로 바꿔 읽는다.
+      # 아래 검사는 .yaml 을 한 장씩 읽으므로, 그 밖의 형식은 아예 두지 않는다.
+      - name: 매니페스트 형식
+        run: |
+          bad=$(find aiops mcp demo mlops -type f \( -name '*.yml' -o -name '*.json' -o -name '*.jsonnet' -o -name '*.libsonnet' \
+                -o -iname 'kustomization.*' -o -name 'Chart.yaml' -o -name 'values*.yaml' \) | sort)
+          if [ -n "$bad" ]; then echo "::error::.yaml 매니페스트만 둔다 (kustomize·Helm·.yml·.json 금지):"; echo "$bad"; exit 1; fi
       - name: YAML 파싱
         run: find aiops mcp demo mlops -name '*.yaml' -print0 | xargs -0 -r -n1 yq e 'true' > /dev/null
       - name: 테넌트 규칙
@@ -46,7 +54,13 @@ jobs:
               if [[ $kind =~ $deny ]]; then echo "::error file=$f::$kind 은 homelab 에서 관리한다"; fail=1; fi
               if [ -n "$ns" ] && [ "$ns" != "$ns_dir" ]; then echo "::error file=$f::namespace $ns ≠ 폴더 $ns_dir"; fail=1; fi
             done < <(yq e -N '[.kind // "", .metadata.namespace // ""] | @tsv' "$f")
-          done < <(find aiops mcp demo mlops -name '*.yaml' ! -name 'kustomization.yaml' ! -name 'values*.yaml' -print0)
+            # 권한: RoleBinding 은 같은 네임스페이스의 Role 만 (ClusterRole admin·edit 등을 묶지 못하게).
+            # Role 은 권한 자체(Role·RoleBinding)를 다루거나 escalate·bind·impersonate 를 줄 수 없다.
+            if yq e -N 'select(.kind == "RoleBinding" and .roleRef.kind != "Role") | .metadata.name' "$f" | grep -q .; then
+              echo "::error file=$f::RoleBinding 은 Role 만 가리킨다 (ClusterRole 금지)"; fail=1; fi
+            if yq e -N 'select(.kind == "Role") | select([.rules[] | select((.resources // [] | map(test("^(roles|rolebindings|\\*)$")) | any) or (.verbs // [] | map(test("^(escalate|bind|impersonate|\\*)$")) | any))] | length > 0) | .metadata.name' "$f" | grep -q .; then
+              echo "::error file=$f::Role 에 권한 관련 리소스나 escalate·bind·impersonate·* 를 줄 수 없다"; fail=1; fi
+          done < <(find aiops mcp demo mlops -name '*.yaml' -print0)
           exit $fail
       - name: 자체 이미지 digest 고정
         run: |
@@ -56,8 +70,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: sigstore/cosign-installer@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
       - name: 자체 이미지 서명 검증
         run: |
           imgs=$(grep -rhoE "${OWN_IMAGE}[^\"' ]+@sha256:[0-9a-f]{64}" aiops mcp demo mlops --include='*.yaml' | sort -u || true)
@@ -75,7 +89,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           ssh-key: ${{ secrets.PROMOTE_DEPLOY_KEY }}
