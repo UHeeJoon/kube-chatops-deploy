@@ -31,3 +31,27 @@ spec:
               values: [/jspawnhelper]
           matchActions:
             - action: Sigkill
+---
+# python 웹 서버(demo-app) 감시 (12-03, 보안 검토 7, 사용자 결정: 먼저 기록만).
+# 위의 webshell-block 은 java/php/apache/nginx 만 본다. demo-app 은 python(uvicorn)이라 RCE 로 /bin/sh·curl 을 실행해도 그냥 지나갔다.
+# 지금은 Sigkill 없이 기록만 한다: tetragon_policy_events_total{policy="webshell-python-audit"} 와 Loki 이벤트.
+# 알림 규칙(prometheusrule.yaml)은 정책 이름으로 고르므로 이 정책으로는 알림·격리가 생기지 않는다.
+# 평소 demo-app 이 다른 프로그램을 실행하지 않는 것(이벤트 0)을 며칠 본 뒤 Sigkill 로 올리고 알림에 넣는다.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: webshell-python-audit
+  namespace: demo
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: demo-app }
+  kprobes:
+    - call: security_bprm_creds_for_exec
+      syscall: false
+      args:
+        - { index: 0, type: linux_binprm }
+      selectors:
+        - matchBinaries:
+            # python:3.12-slim 의 인터프리터와 uvicorn 진입 스크립트
+            - operator: Prefix
+              values: [/usr/local/bin/]
