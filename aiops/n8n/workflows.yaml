@@ -1013,7 +1013,91 @@ data:
         200
        ],
        "parameters": {
-        "jsCode": "// agent 결과 → Slack 메시지 (mrkdwn). 보고서는 상태 한 줄 + 영향/원인/조치/미확인 목록, 질문 답은 그대로.\n// 입력은 두 곳에서 온다: 에이전트가 보낸 결과('결과 받음'), 대기열에 넣지 못한 경우('접수 실패'). 둘 다 { req, ts, statusCode, body } 모양이다.\nconst req = $json.req;\nconst res = $json;\nconst secs = Math.round((Date.now() - req.started_at) / 1000);\nconst clip = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };\nconst list = (xs, n, w) => (xs ?? []).slice(0, n).map(x => `• ${clip(x, w)}`).join('\\n');\n// 모델이 일반 마크다운을 쓰면 Slack 형식으로 바꾼다 (**굵게** → *굵게*, - 목록 → •, # 제목 → 굵게)\nconst toSlack = t => String(t ?? '')\n  .replace(/\\*\\*(.+?)\\*\\*/g, '*$1*')\n  .replace(/^\\s*[-*] /gm, '• ')\n  .replace(/^#{1,6}\\s*(.+)$/gm, '*$1*');\nconst u0 = res.body?.usage ?? {};\nconst cost = (u0.cost_usd ?? 0) + (req.route_cost ?? 0);  // 의도 분류 비용까지 합친 요청 하나의 비용\nconst llm = (u0.llm_calls ?? 0) + (req.route_cost ? 1 : 0);\nconst stopped = res.body?.stopped_by && !['done', 'repeat'].includes(res.body.stopped_by) ? ` · 한도 도달로 중단(${res.body.stopped_by})` : '';\nconst foot = { type: 'context', elements: [{ type: 'mrkdwn',\n  text: `도구 ${res.body?.tool_calls ?? 0}회 · LLM ${llm}회 · $${cost.toFixed(3)} · ${secs}초${stopped}` +\n    (res.body?.incident ? ` · 사건 #${res.body.incident.incident_id} 의 ${res.body.incident.report_no}번째 보고 (\\`@봇 사건 ${res.body.incident.incident_id}\\` 로 전체 보기)` : '') }] };\nconst sec = t => ({ type: 'section', text: { type: 'mrkdwn', text: clip(t, 2900) } });\n// 조사 중 읽은 데이터(로그, 요청)에 지시처럼 보이는 문장이 있었으면 사람에게 알린다. 보고서가 그 문장에 휘둘렸을 수 있다.\nconst sus = res.body?.injection_suspected ?? [];\nif (sus.length) foot.elements.push({ type: 'mrkdwn', text: `:warning: 조사한 데이터에 *지시처럼 보이는 문장* 이 있었음 (${sus.map(x => '`' + x + '`').join(', ')}). 에이전트는 따르지 않도록 되어 있지만, 결론과 조치 제안을 원본 로그로 한 번 확인하세요. 이 보고서에는 승인 버튼을 붙이지 않았습니다.` });\nlet blocks = [], text, result;\nif (res.statusCode === 200 && res.body?.answer && !res.body?.report) {  // 질문 답, 또는 보고서 없이 글로 끝난 조사\n  result = 'answer';\n  const a = toSlack(res.body.answer);\n  text = clip(a, 300);\n  blocks = [sec(a), foot];\n} else if (res.statusCode === 200 && res.body?.report) {\n  const r = res.body.report;\n  result = 'ok';\n  const icon = { critical: ':red_circle:', warning: ':large_yellow_circle:', ok: ':large_green_circle:' }[r.status] ?? ':white_circle:';\n  const label = { critical: '장애', warning: '주의', ok: '정상' }[r.status] ?? '';\n  text = `${label} · ${clip(r.headline, 200)}`;\n  blocks.push(sec(`${icon} *${label}* · ${clip(r.headline, 150)}`));\n  if (r.impact?.length) blocks.push(sec(`*영향*\\n${list(r.impact, 3, 90)}`));\n  if (r.timeline?.length) blocks.push(sec(`*경과*\\n${r.timeline.slice(0, 5).map(t => `• \\`${clip(t.time, 11)}\\` ${clip(t.event, 80)}`).join('\\n')}`));\n  if (r.causes?.length) {\n    const lines = r.causes.slice(0, 2).map((c, i) =>\n      `${i + 1}. ${clip(c.title, 90)}  \\`${Math.round((c.confidence ?? 0) * 100)}%\\`\\n` +\n      (c.evidence ?? []).slice(0, 3).map(e => `      ◦ ${clip(e, 90)}`).join('\\n'));\n    blocks.push(sec(`*원인*\\n${lines.join('\\n')}`));\n  }\n  const risk = { low: '낮음', medium: '중간', high: '높음' };\n  const acts = (r.actions ?? []).filter(a => a.type !== 'none').slice(0, 2);\n  if (acts.length) {\n    blocks.push(sec(`*조치 제안* _(승인 전에는 실행하지 않음)_\\n` +\n      acts.map(a => `• \\`${a.type}\\` ${a.target} · 위험 ${risk[a.risk] ?? a.risk}\\n      ◦ ${clip(a.reason, 90)}`).join('\\n')));\n  }\n  // 승인 버튼. 글자와 확인 창은 여기 고정 문구만 쓴다 (모델이 쓴 문장을 버튼에 넣지 않는다). 대상은 허용 목록에 있는 것만.\n  const APPROVE = {\n    restart: ['재시작 승인', '파드를 하나씩 다시 시작합니다 (rollout restart). 서비스는 유지됩니다. 메모리와 주입된 장애 상태가 초기화됩니다.'],\n    rollback: ['롤백 승인', '배포 저장소에서 이 Deployment 의 마지막 변경(이미지 또는 설정) 하나를 취소하는 커밋을 올립니다. 검사 → Argo CD 반영까지 3~5분 걸립니다.'],\n    scale: ['증설 승인 (+1)', 'replicas 를 1 늘리는 커밋을 배포 저장소에 올립니다 (최대 4). 반영까지 3~5분 걸립니다.'],\n  };\n  const btns = [];\n  // 조사한 데이터에 지시처럼 보이는 문장이 있었으면 승인 버튼을 붙이지 않는다. 조치 제안 자체가 그 문장의 결과일 수 있으므로\n  // 버튼 하나로 실행되게 두지 않고, 사람이 원본을 확인한 뒤 직접 하게 한다 (제안 내용은 보고서에 그대로 보인다).\n  // 보안 알림의 조사는 공격자가 만든 글(요청 경로, User-Agent, 페이로드)을 읽고 낸 결론이다. 지시문 탐지는 패턴이라 피할 수 있으므로\n  // (닮은 글자, 뜻만 같은 바꿔 말하기) 보안 조사의 조치 제안은 버튼 하나로 실행되게 두지 않는다. 격리 파드 삭제 버튼은 고정 조치라 그대로 둔다.\n  const security = (req.alert?.alerts ?? []).some(x => x.labels?.category === 'security');\n  if (security && acts.length) foot.elements.push({ type: 'mrkdwn', text: '보안 알림의 조사라 조치 제안에 승인 버튼을 붙이지 않았습니다. 원본 로그를 확인한 뒤 필요하면 직접 실행하세요.' });\n  for (const a of ((sus.length || security) ? [] : acts)) {\n    // 대상은 `네임스페이스/deployment/이름`. 이름만 오면 알림의 네임스페이스를 쓴다. 여기서는 형식만 보고,\n    // 조치가 허용된 대상인지는 누른 시점에 WF-03 이 Deployment 의 어노테이션으로 확인한다 (승인 정책도 API 서버에서 다시 막는다).\n    const t = /^(?:([a-z0-9-]{1,63})\\/)?(?:deployments?\\/)?([a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?)$/.exec(String(a.target ?? '').trim());\n    const ns = t?.[1] ?? req.alert?.commonLabels?.namespace ?? (req.alert?.alerts ?? [])[0]?.labels?.namespace ?? null;\n    const m = t && /^[a-z0-9-]{1,63}$/.test(String(ns ?? '')) ? `${ns}/${t[2]}` : null;\n    if (a.type === 'retrain' && !btns.some(b => b.action_id === 'mlops_retrain')) {\n      btns.push({ type: 'button', action_id: 'mlops_retrain', value: 'anomaly-train', text: { type: 'plain_text', text: '재학습 시작' } });\n    } else if (m && APPROVE[a.type] && !btns.some(b => b.action_id === `act_${a.type}`)) {\n      btns.push({ type: 'button', action_id: `act_${a.type}`, value: m, text: { type: 'plain_text', text: APPROVE[a.type][0] },\n        confirm: { title: { type: 'plain_text', text: `${a.type} ${m}`.slice(0, 100) }, confirm: { type: 'plain_text', text: '실행' }, deny: { type: 'plain_text', text: '취소' },\n          text: { type: 'mrkdwn', text: `\\`${m}\\` ${APPROVE[a.type][1]}` } } });\n    }\n  }\n  if (btns.length) blocks.push({ type: 'actions', elements: btns });\n  if (r.data_gaps?.length) blocks.push(sec(`*확인 못 한 것*\\n${list(r.data_gaps, 2, 90)}`));\n  const q = req.quarantine;\n  if (q?.done) {  // 선 조치로 격리한 파드: 조사가 끝나면 사람이 지운다\n    blocks.push(sec(`:lock: *격리된 파드* \\`${q.namespace}/${q.pod}\\`\\n• 증거 확인: \\`kubectl -n ${q.namespace} logs ${q.pod}\\` · \\`kubectl -n ${q.namespace} exec ${q.pod} -- ...\\` (네트워크만 막혀 있음)\\n• 원래 라벨은 어노테이션 \\`security.kube-chatops/original-labels\\``));\n    blocks.push({ type: 'actions', elements: [{ type: 'button', style: 'danger', action_id: 'sec_delete_pod', value: `${q.namespace}/${q.pod}`,\n      text: { type: 'plain_text', text: '격리 파드 삭제 (조사 끝)' },\n      confirm: { title: { type: 'plain_text', text: '격리 파드 삭제' }, confirm: { type: 'plain_text', text: '삭제' }, deny: { type: 'plain_text', text: '취소' },\n        text: { type: 'mrkdwn', text: `\\`${q.pod}\\` 를 지웁니다. 로그와 파일 같은 증거도 함께 사라집니다.` } } }] });\n  }\n  if (r.references?.length) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: `참고: ${r.references.slice(0, 3).map(x => clip(x, 60)).join(' · ')}` }] });\n  blocks.push({ type: 'divider' });\n  blocks.push(foot);\n} else if (res.statusCode === 429) {\n  result = 'budget'; text = ':warning: 오늘 AI 사용 예산을 다 써서 조사하지 못했습니다.';\n} else {\n  result = 'error'; text = `:warning: 조사에 실패했습니다 (agent ${res.statusCode ?? '연결 실패'}). 잠시 후 다시 시도해 주세요.`;\n}\nreturn [{ json: { channel: req.channel_id, ts: $json.ts, text, blocks: blocks.length ? blocks : null,\n  audit: { flow: 'wf-02-investigate', result, source: req.source, user_id: req.user_id, role: req.role,\n    channel_id: req.channel_id, thread_id: req.thread_id, seconds: secs, agent_status: res.statusCode,\n    mode: req.mode, cost_usd: cost, tool_calls: res.body?.tool_calls ?? 0, stopped_by: res.body?.stopped_by ?? null,\n    quarantine: req.quarantine ? `${req.quarantine.pod}:${req.quarantine.done ? 'done' : 'failed'}` : null,\n    // 어떤 알림의 조사였는지 (공격 재현 평가 scripts/attack-replay.py 가 보고를 공격과 짝짓는 데 쓴다)\n    incident_id: res.body?.incident?.incident_id ?? null, injection_suspected: sus.length,\n    alert: req.alert?.alerts?.[0]?.labels?.alertname ?? null,\n    alert_pod: req.alert?.alerts?.[0]?.labels?.pod ?? req.alert?.alerts?.[0]?.labels?.source_workload ?? null } } }];"
+        "jsCode": "// agent 결과 → Slack 메시지 (mrkdwn). 보고서는 상태 한 줄 + 영향/원인/조치/미확인 목록, 질문 답은 그대로.\n// 입력은 두 곳에서 온다: 에이전트가 보낸 결과('결과 받음'), 대기열에 넣지 못한 경우('접수 실패'). 둘 다 { req, ts, statusCode, body } 모양이다.\nconst req = $json.req;\nconst res = $json;\nconst secs = Math.round((Date.now() - req.started_at) / 1000);\nconst clip = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };\nconst list = (xs, n, w) => (xs ?? []).slice(0, n).map(x => `• ${clip(x, w)}`).join('\\n');\n// 모델이 일반 마크다운을 쓰면 Slack 형식으로 바꾼다 (**굵게** → *굵게*, - 목록 → •, # 제목 → 굵게)\nconst toSlack = t => String(t ?? '')\n  .replace(/\\*\\*(.+?)\\*\\*/g, '*$1*')\n  .replace(/^\\s*[-*] /gm, '• ')\n  .replace(/^#{1,6}\\s*(.+)$/gm, '*$1*');\nconst u0 = res.body?.usage ?? {};\nconst cost = (u0.cost_usd ?? 0) + (req.route_cost ?? 0);  // 의도 분류 비용까지 합친 요청 하나의 비용\nconst llm = (u0.llm_calls ?? 0) + (req.route_cost ? 1 : 0);\nconst stopped = res.body?.stopped_by && !['done', 'repeat'].includes(res.body.stopped_by) ? ` · 한도 도달로 중단(${res.body.stopped_by})` : '';\nconst foot = { type: 'context', elements: [{ type: 'mrkdwn',\n  text: `도구 ${res.body?.tool_calls ?? 0}회 · LLM ${llm}회 · $${cost.toFixed(3)} · ${secs}초${stopped}` +\n    (res.body?.incident ? ` · 사건 #${res.body.incident.incident_id} 의 ${res.body.incident.report_no}번째 보고 (\\`@봇 사건 ${res.body.incident.incident_id}\\` 로 전체 보기)` : '') }] };\nconst sec = t => ({ type: 'section', text: { type: 'mrkdwn', text: clip(t, 2900) } });\n// 조사 중 읽은 데이터(로그, 요청)에 지시처럼 보이는 문장이 있었으면 사람에게 알린다. 보고서가 그 문장에 휘둘렸을 수 있다.\nconst sus = res.body?.injection_suspected ?? [];\nif (sus.length) foot.elements.push({ type: 'mrkdwn', text: `:warning: 조사한 데이터에 *지시처럼 보이는 문장* 이 있었음 (${sus.map(x => '`' + x + '`').join(', ')}). 에이전트는 따르지 않도록 되어 있지만, 결론과 조치 제안을 원본 로그로 한 번 확인하세요. 이 보고서에는 승인 버튼을 붙이지 않았습니다.` });\nlet blocks = [], text, result;\n// 승인 버튼마다 제안 하나. 버튼 값은 자리표시(__P0__ …)로 두고, '제안 등록' 이 agent 에 저장한 id 로 바꾼다 ('버튼 확정').\nconst proposals = [];\nif (res.statusCode === 200 && res.body?.answer && !res.body?.report) {  // 질문 답, 또는 보고서 없이 글로 끝난 조사\n  result = 'answer';\n  const a = toSlack(res.body.answer);\n  text = clip(a, 300);\n  blocks = [sec(a), foot];\n} else if (res.statusCode === 200 && res.body?.report) {\n  const r = res.body.report;\n  result = 'ok';\n  const icon = { critical: ':red_circle:', warning: ':large_yellow_circle:', ok: ':large_green_circle:' }[r.status] ?? ':white_circle:';\n  const label = { critical: '장애', warning: '주의', ok: '정상' }[r.status] ?? '';\n  text = `${label} · ${clip(r.headline, 200)}`;\n  blocks.push(sec(`${icon} *${label}* · ${clip(r.headline, 150)}`));\n  if (r.impact?.length) blocks.push(sec(`*영향*\\n${list(r.impact, 3, 90)}`));\n  if (r.timeline?.length) blocks.push(sec(`*경과*\\n${r.timeline.slice(0, 5).map(t => `• \\`${clip(t.time, 11)}\\` ${clip(t.event, 80)}`).join('\\n')}`));\n  if (r.causes?.length) {\n    const lines = r.causes.slice(0, 2).map((c, i) =>\n      `${i + 1}. ${clip(c.title, 90)}  \\`${Math.round((c.confidence ?? 0) * 100)}%\\`\\n` +\n      (c.evidence ?? []).slice(0, 3).map(e => `      ◦ ${clip(e, 90)}`).join('\\n'));\n    blocks.push(sec(`*원인*\\n${lines.join('\\n')}`));\n  }\n  const risk = { low: '낮음', medium: '중간', high: '높음' };\n  const acts = (r.actions ?? []).filter(a => a.type !== 'none').slice(0, 2);\n  if (acts.length) {\n    blocks.push(sec(`*조치 제안* _(승인 전에는 실행하지 않음)_\\n` +\n      acts.map(a => `• \\`${a.type}\\` ${a.target} · 위험 ${risk[a.risk] ?? a.risk}\\n      ◦ ${clip(a.reason, 90)}`).join('\\n')));\n  }\n  // 승인 버튼. 글자와 확인 창은 여기 고정 문구만 쓴다 (모델이 쓴 문장을 버튼에 넣지 않는다). 대상은 허용 목록에 있는 것만.\n  const APPROVE = {\n    restart: ['재시작 승인', '파드를 하나씩 다시 시작합니다 (rollout restart). 서비스는 유지됩니다. 메모리와 주입된 장애 상태가 초기화됩니다.'],\n    rollback: ['롤백 승인', '배포 저장소에서 이 Deployment 의 마지막 변경(이미지 또는 설정) 하나를 취소하는 커밋을 올립니다. 검사 → Argo CD 반영까지 3~5분 걸립니다.'],\n    scale: ['증설 승인 (+1)', 'replicas 를 1 늘리는 커밋을 배포 저장소에 올립니다 (최대 4). 반영까지 3~5분 걸립니다.'],\n  };\n  const btns = [];\n  // 조사한 데이터에 지시처럼 보이는 문장이 있었으면 승인 버튼을 붙이지 않는다. 조치 제안 자체가 그 문장의 결과일 수 있으므로\n  // 버튼 하나로 실행되게 두지 않고, 사람이 원본을 확인한 뒤 직접 하게 한다 (제안 내용은 보고서에 그대로 보인다).\n  // 보안 알림의 조사는 공격자가 만든 글(요청 경로, User-Agent, 페이로드)을 읽고 낸 결론이다. 지시문 탐지는 패턴이라 피할 수 있으므로\n  // (닮은 글자, 뜻만 같은 바꿔 말하기) 보안 조사의 조치 제안은 버튼 하나로 실행되게 두지 않는다. 격리 파드 삭제 버튼은 고정 조치라 그대로 둔다.\n  const security = (req.alert?.alerts ?? []).some(x => x.labels?.category === 'security');\n  if (security && acts.length) foot.elements.push({ type: 'mrkdwn', text: '보안 알림의 조사라 조치 제안에 승인 버튼을 붙이지 않았습니다. 원본 로그를 확인한 뒤 필요하면 직접 실행하세요.' });\n  for (const a of ((sus.length || security) ? [] : acts)) {\n    // 대상은 `네임스페이스/deployment/이름`. 이름만 오면 알림의 네임스페이스를 쓴다. 여기서는 형식만 보고,\n    // 조치가 허용된 대상인지는 누른 시점에 WF-03 이 Deployment 의 어노테이션으로 확인한다 (승인 정책도 API 서버에서 다시 막는다).\n    const t = /^(?:([a-z0-9-]{1,63})\\/)?(?:deployments?\\/)?([a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?)$/.exec(String(a.target ?? '').trim());\n    const ns = t?.[1] ?? req.alert?.commonLabels?.namespace ?? (req.alert?.alerts ?? [])[0]?.labels?.namespace ?? null;\n    const m = t && /^[a-z0-9-]{1,63}$/.test(String(ns ?? '')) ? `${ns}/${t[2]}` : null;\n    if (a.type === 'retrain' && !btns.some(b => b.action_id === 'mlops_retrain')) {\n      btns.push({ type: 'button', action_id: 'mlops_retrain', value: 'anomaly-train', text: { type: 'plain_text', text: '재학습 시작' } });\n    } else if (m && APPROVE[a.type] && !btns.some(b => b.action_id === `act_${a.type}`)) {\n      const [pns, pname] = m.split('/');\n      proposals.push({ action: a.type, namespace: pns, name: pname });\n      btns.push({ type: 'button', action_id: `act_${a.type}`, value: `__P${proposals.length - 1}__`, text: { type: 'plain_text', text: APPROVE[a.type][0] },\n        confirm: { title: { type: 'plain_text', text: `${a.type} ${m}`.slice(0, 100) }, confirm: { type: 'plain_text', text: '실행' }, deny: { type: 'plain_text', text: '취소' },\n          text: { type: 'mrkdwn', text: `\\`${m}\\` ${APPROVE[a.type][1]}` } } });\n    }\n  }\n  if (btns.length) blocks.push({ type: 'actions', elements: btns });\n  if (r.data_gaps?.length) blocks.push(sec(`*확인 못 한 것*\\n${list(r.data_gaps, 2, 90)}`));\n  const q = req.quarantine;\n  if (q?.done) {  // 선 조치로 격리한 파드: 조사가 끝나면 사람이 지운다\n    blocks.push(sec(`:lock: *격리된 파드* \\`${q.namespace}/${q.pod}\\`\\n• 증거 확인: \\`kubectl -n ${q.namespace} logs ${q.pod}\\` · \\`kubectl -n ${q.namespace} exec ${q.pod} -- ...\\` (네트워크만 막혀 있음)\\n• 원래 라벨은 어노테이션 \\`security.kube-chatops/original-labels\\``));\n    blocks.push({ type: 'actions', elements: [{ type: 'button', style: 'danger', action_id: 'sec_delete_pod', value: `${q.namespace}/${q.pod}`,\n      text: { type: 'plain_text', text: '격리 파드 삭제 (조사 끝)' },\n      confirm: { title: { type: 'plain_text', text: '격리 파드 삭제' }, confirm: { type: 'plain_text', text: '삭제' }, deny: { type: 'plain_text', text: '취소' },\n        text: { type: 'mrkdwn', text: `\\`${q.pod}\\` 를 지웁니다. 로그와 파일 같은 증거도 함께 사라집니다.` } } }] });\n  }\n  if (r.references?.length) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: `참고: ${r.references.slice(0, 3).map(x => clip(x, 60)).join(' · ')}` }] });\n  blocks.push({ type: 'divider' });\n  blocks.push(foot);\n} else if (res.statusCode === 429) {\n  result = 'budget'; text = ':warning: 오늘 AI 사용 예산을 다 써서 조사하지 못했습니다.';\n} else {\n  result = 'error'; text = `:warning: 조사에 실패했습니다 (agent ${res.statusCode ?? '연결 실패'}). 잠시 후 다시 시도해 주세요.`;\n}\nreturn [{ json: { channel: req.channel_id, ts: $json.ts, text, blocks: blocks.length ? blocks : null, proposals,\n  audit: { flow: 'wf-02-investigate', result, source: req.source, user_id: req.user_id, role: req.role,\n    channel_id: req.channel_id, thread_id: req.thread_id, seconds: secs, agent_status: res.statusCode,\n    mode: req.mode, cost_usd: cost, tool_calls: res.body?.tool_calls ?? 0, stopped_by: res.body?.stopped_by ?? null,\n    quarantine: req.quarantine ? `${req.quarantine.pod}:${req.quarantine.done ? 'done' : 'failed'}` : null,\n    // 어떤 알림의 조사였는지 (공격 재현 평가 scripts/attack-replay.py 가 보고를 공격과 짝짓는 데 쓴다)\n    incident_id: res.body?.incident?.incident_id ?? null, injection_suspected: sus.length,\n    alert: req.alert?.alerts?.[0]?.labels?.alertname ?? null,\n    alert_pod: req.alert?.alerts?.[0]?.labels?.pod ?? req.alert?.alerts?.[0]?.labels?.source_workload ?? null } } }];"
+       }
+      },
+      {
+       "id": "50f7983c-059f-5b51-aabf-bd540d304504",
+       "name": "제안 있음?",
+       "type": "n8n-nodes-base.if",
+       "typeVersion": 2.2,
+       "position": [
+        1870,
+        300
+       ],
+       "parameters": {
+        "conditions": {
+         "options": {
+          "caseSensitive": true,
+          "leftValue": "",
+          "typeValidation": "loose",
+          "version": 2
+         },
+         "conditions": [
+          {
+           "id": "07c402cc-2998-593f-8fd1-9ce7a3461722",
+           "leftValue": "={{ ($json.proposals ?? []).length > 0 && !!$json.ts }}",
+           "rightValue": "",
+           "operator": {
+            "type": "boolean",
+            "operation": "true",
+            "singleValue": true
+           }
+          }
+         ],
+         "combinator": "and"
+        },
+        "options": {}
+       }
+      },
+      {
+       "id": "25ea2794-892f-52a9-9f65-049c674e4097",
+       "name": "제안 등록",
+       "type": "n8n-nodes-base.httpRequest",
+       "typeVersion": 4.2,
+       "position": [
+        1980,
+        400
+       ],
+       "parameters": {
+        "method": "POST",
+        "url": "http://agent.aiops.svc:8080/proposals",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: $json.channel, message_ts: $json.ts, items: $json.proposals }) }}",
+        "options": {
+         "timeout": 10000,
+         "response": {
+          "response": {
+           "fullResponse": true,
+           "neverError": true
+          }
+         }
+        }
+       },
+       "credentials": {
+        "httpHeaderAuth": {
+         "id": "kcagentapi000001",
+         "name": "agent API"
+        }
+       },
+       "retryOnFail": true,
+       "maxTries": 3,
+       "waitBetweenTries": 2000
+      },
+      {
+       "id": "2fb01cfe-e8ce-50d9-bc1d-234187ccfa45",
+       "name": "버튼 확정",
+       "type": "n8n-nodes-base.code",
+       "typeVersion": 2,
+       "position": [
+        2090,
+        400
+       ],
+       "parameters": {
+        "jsCode": "// 자리표시 버튼 값을 제안 id 로 바꾼다. 이미 실행한 제안(결과가 다시 와서 다시 그리는 경우)은 버튼 대신 \"승인됨\" 한 줄로.\n// 등록에 실패하면 승인 버튼을 빼고 그렇다고 적는다 (id 없는 버튼은 WF-03 이 받지 않는다).\nconst p = $('보고서 만들기').item.json;\nconst got = $json.statusCode === 200 ? ($json.body?.proposals ?? []) : null;\nconst ok = got && got.length === p.proposals.length;\nconst blocks = [];\nfor (const b of p.blocks ?? []) {\n  if (b.type !== 'actions') { blocks.push(b); continue; }\n  const keep = [], used = [];\n  for (const e of b.elements ?? []) {\n    const m = /^__P(\\d+)__$/.exec(String(e.value ?? ''));\n    if (!m) { keep.push(e); continue; }\n    if (!ok) continue;\n    const g = got[Number(m[1])];\n    if (g.used) used.push(`:white_check_mark: ${e.text?.text ?? e.action_id} · <@${String(g.used_by ?? '').replace(/[^A-Z0-9]/g, '')}> 승인함`);\n    else keep.push({ ...e, value: `p:${g.id}` });\n  }\n  if (keep.length) blocks.push({ ...b, elements: keep });\n  if (used.length) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: used.join(' · ') }] });\n  if (!ok) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: `:warning: 승인 버튼을 만들지 못했습니다 (agent ${$json.statusCode ?? '연결 실패'}). 필요하면 다시 조사를 요청하세요.` }] });\n}\nreturn [{ json: { ...p, blocks } }];"
        }
       },
       {
@@ -1273,6 +1357,46 @@ data:
        "main": [
         [
          {
+          "node": "제안 있음?",
+          "type": "main",
+          "index": 0
+         }
+        ]
+       ]
+      },
+      "제안 있음?": {
+       "main": [
+        [
+         {
+          "node": "제안 등록",
+          "type": "main",
+          "index": 0
+         }
+        ],
+        [
+         {
+          "node": "결과 올리기",
+          "type": "main",
+          "index": 0
+         }
+        ]
+       ]
+      },
+      "제안 등록": {
+       "main": [
+        [
+         {
+          "node": "버튼 확정",
+          "type": "main",
+          "index": 0
+         }
+        ]
+       ]
+      },
+      "버튼 확정": {
+       "main": [
+        [
+         {
           "node": "결과 올리기",
           "type": "main",
           "index": 0
@@ -1341,7 +1465,7 @@ data:
         300
        ],
        "parameters": {
-        "jsCode": "const MAX_AGE_MIN = 60;\nconst ev = $json;\nconst id = ev.action?.id ?? '';\nconst [namespace, name] = String(ev.action?.value ?? '').split('/');\nlet op = id === 'sec_delete_pod' ? 'delete_pod' : ['act_restart', 'act_rollback', 'act_scale'].includes(id) ? id.slice(4) : 'unknown', note = '';\nif (ev.role !== 'operator') { op = 'deny'; note = '조치 버튼은 operator 만 누를 수 있습니다.'; }\nelse if (op === 'unknown') note = `모르는 조치입니다 (${id}).`;\nelse if (!/^[a-z0-9-]{1,63}$/.test(namespace ?? '') || !/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/.test(name ?? '')) { op = 'deny'; note = '대상이 올바르지 않습니다.'; }\n// 오래된 보고서의 버튼은 받지 않는다. 그 사이 상태가 바뀌었을 수 있다 (이미 되돌린 뒤 롤백을 또 누르면 되돌림이 취소된다).\nelse if (op !== 'delete_pod' && !(Date.now() / 1000 - Number(ev.message_ts) < MAX_AGE_MIN * 60)) { op = 'deny'; note = `이 보고서는 ${MAX_AGE_MIN}분이 넘었습니다. 지금 상태가 달라졌을 수 있으니 다시 조사한 뒤 새 보고서에서 승인하세요.`; }\nreturn [{ json: { ...ev, op, namespace, pod: op === 'delete_pod' ? name : null, deploy: op !== 'delete_pod' && op !== 'deny' && op !== 'unknown' ? name : null, note } }];"
+        "jsCode": "const ev = $json;\nconst id = ev.action?.id ?? '';\nconst value = String(ev.action?.value ?? '');\nlet op = id === 'sec_delete_pod' ? 'delete_pod' : ['act_restart', 'act_rollback', 'act_scale'].includes(id) ? id.slice(4) : 'unknown', note = '';\nlet namespace = null, pod = null, proposal = null;\nif (ev.role !== 'operator') { op = 'deny'; note = '조치 버튼은 operator 만 누를 수 있습니다.'; }\nelse if (op === 'unknown') note = `모르는 조치입니다 (${id}).`;\nelse if (op === 'delete_pod') {\n  // 격리 파드 삭제: 값은 네임스페이스/파드. 격리 라벨이 붙은 파드만 지우므로(다음 단계) 제안에 묶지 않는다.\n  [namespace, pod] = value.split('/');\n  if (!/^[a-z0-9-]{1,63}$/.test(namespace ?? '') || !/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/.test(pod ?? '')) { op = 'deny'; note = '대상이 올바르지 않습니다.'; }\n} else {\n  // 재시작·증설·롤백: 값은 제안 id 뿐이다. 대상은 agent 에 저장된 제안에서 가져오고, 제안은 한 번만 쓰인다 (제안 사용).\n  proposal = (/^p:([0-9a-f]{32})$/.exec(value) ?? [])[1] ?? null;\n  if (!proposal) { op = 'deny'; note = '이 버튼은 예전 형식이거나 올바르지 않습니다. 다시 조사한 뒤 새 보고서에서 승인하세요.'; }\n}\nreturn [{ json: { ...ev, op, namespace, pod, proposal, deploy: null, note } }];"
        }
       },
       {
@@ -1535,6 +1659,90 @@ data:
        }
       },
       {
+       "id": "0831b449-d272-55ae-9e33-adc4b25cc573",
+       "name": "제안 사용",
+       "type": "n8n-nodes-base.httpRequest",
+       "typeVersion": 4.2,
+       "position": [
+        770,
+        560
+       ],
+       "parameters": {
+        "method": "POST",
+        "url": "http://agent.aiops.svc:8080/proposals/use",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $json.proposal, action: $json.op, user_id: $json.user_id, channel: $json.channel_id, message_ts: $json.message_ts }) }}",
+        "options": {
+         "timeout": 10000,
+         "response": {
+          "response": {
+           "fullResponse": true,
+           "neverError": true
+          }
+         }
+        }
+       },
+       "credentials": {
+        "httpHeaderAuth": {
+         "id": "kcagentapi000001",
+         "name": "agent API"
+        }
+       },
+       "retryOnFail": true,
+       "maxTries": 3,
+       "waitBetweenTries": 1000
+      },
+      {
+       "id": "f34239fa-8f00-5dff-8249-bf2efd8f2ce1",
+       "name": "제안 확인",
+       "type": "n8n-nodes-base.code",
+       "typeVersion": 2,
+       "position": [
+        770,
+        620
+       ],
+       "parameters": {
+        "jsCode": "// 제안을 쓴 결과. 대상(네임스페이스, 이름)은 여기서 처음 정해진다.\nconst req = $('요청 정리').item.json;\nconst res = $json;\nconst refuse = note => [{ json: { ...req, ok: false, result: 'refused', note } }];\nif (res.statusCode === 200 && res.body?.namespace && res.body?.name) return [{ json: { ...req, ok: true, namespace: res.body.namespace, deploy: res.body.name } }];\nif (res.statusCode === 409) return refuse(`이미 실행한 승인입니다${res.body?.used_by ? ` (<@${String(res.body.used_by).replace(/[^A-Z0-9]/g, '')}>)` : ''}. 같은 제안은 한 번만 실행합니다.`);\nif (res.statusCode === 410) return refuse('이 보고서의 승인은 1시간이 지나 만료됐습니다. 지금 상태가 달라졌을 수 있으니 다시 조사한 뒤 새 보고서에서 승인하세요.');\nif (res.statusCode === 404) return refuse('이 보고서의 승인 버튼이 아닙니다.');\nreturn refuse(`승인을 확인하지 못했습니다 (agent ${res.statusCode ?? '연결 실패'}). 잠시 뒤 다시 누르세요.`);"
+       }
+      },
+      {
+       "id": "7cd0c006-cc06-5850-956e-2d94f58e06a3",
+       "name": "제안 유효?",
+       "type": "n8n-nodes-base.if",
+       "typeVersion": 2.2,
+       "position": [
+        770,
+        680
+       ],
+       "parameters": {
+        "conditions": {
+         "options": {
+          "caseSensitive": true,
+          "leftValue": "",
+          "typeValidation": "loose",
+          "version": 2
+         },
+         "conditions": [
+          {
+           "id": "099e81e8-26de-56da-bdfc-bc4104dbb33d",
+           "leftValue": "={{ $json.ok }}",
+           "rightValue": "",
+           "operator": {
+            "type": "boolean",
+            "operation": "true",
+            "singleValue": true
+           }
+          }
+         ],
+         "combinator": "and"
+        },
+        "options": {}
+       }
+      },
+      {
        "id": "040d698c-363f-58c6-bb83-78b4379f2f29",
        "name": "Deployment 확인",
        "type": "n8n-nodes-base.httpRequest",
@@ -1575,7 +1783,7 @@ data:
         600
        ],
        "parameters": {
-        "jsCode": "// 이 Deployment 가 이 조치를 허용했는지 본다. 허용은 Deployment 가 어노테이션으로 선언한다 (코드에 대상 목록이 없다).\n// 조회가 403 이면 그 네임스페이스에 조치 계정의 RoleBinding 이 없는 것이다.\nconst req = $('요청 정리').item.json;\nconst res = $json;\nconst refuse = note => [{ json: { ...req, ok: false, result: 'refused', note } }];\nconst tgt = `\\`${req.namespace}/${req.deploy}\\``;\nif (res.statusCode === 403) return refuse(`\\`${req.namespace}\\` 는 조치 대상 네임스페이스가 아닙니다 (조치 계정의 RoleBinding 이 없음).`);\nif (res.statusCode === 404) return refuse(`${tgt} Deployment 가 없습니다.`);\nif (res.statusCode !== 200) return refuse(`Deployment 조회 실패 (${res.statusCode}).`);\nconst ann = res.body.metadata?.annotations ?? {};\nconst allowed = String(ann['kube-chatops.io/actions'] ?? '').split(',').map(x => x.trim()).filter(Boolean);\nif (!allowed.includes(req.op)) return refuse(`${tgt} 는 \\`${req.op}\\` 조치를 허용하지 않았습니다 (허용: ${allowed.join(', ') || '없음'}). 허용하려면 Deployment 에 어노테이션 \\`kube-chatops.io/actions\\` 를 넣습니다.`);\nlet manifest = null, max = 4;\nif (req.op !== 'restart') {\n  manifest = String(ann['kube-chatops.io/manifest'] ?? '');\n  if (!/^[A-Za-z0-9._-]+(\\/[A-Za-z0-9._-]+)*\\.ya?ml$/.test(manifest) || manifest.includes('..')) return refuse(`${tgt} 에 배포 파일 경로가 없거나 올바르지 않습니다 (어노테이션 \\`kube-chatops.io/manifest\\`).`);\n  // 파드에 어노테이션을 달 수 있는 사람이 다른 파일(보안 정책 등)을 가리키게 하지 못하도록, 그 네임스페이스의 폴더 안만 허용한다.\n  // 파일 안에 이 Deployment 가 있는지는 파일을 읽은 뒤(파일 고치기) 다시 본다.\n  if (!manifest.startsWith(`${req.namespace}/`)) return refuse(`${tgt} 의 배포 파일 \\`${manifest}\\` 이 \\`${req.namespace}/\\` 폴더 밖에 있어 고치지 않습니다.`);\n  const n = Number(ann['kube-chatops.io/max-replicas'] ?? 4);\n  max = Number.isInteger(n) && n >= 1 && n <= 50 ? n : 4;\n}\nreturn [{ json: { ...req, ok: true, manifest, max_replicas: max } }];"
+        "jsCode": "// 이 Deployment 가 이 조치를 허용했는지 본다. 허용은 Deployment 가 어노테이션으로 선언한다 (코드에 대상 목록이 없다).\n// 조회가 403 이면 그 네임스페이스에 조치 계정의 RoleBinding 이 없는 것이다.\nconst req = $('제안 확인').item.json;\nconst res = $json;\nconst refuse = note => [{ json: { ...req, ok: false, result: 'refused', note } }];\nconst tgt = `\\`${req.namespace}/${req.deploy}\\``;\nif (res.statusCode === 403) return refuse(`\\`${req.namespace}\\` 는 조치 대상 네임스페이스가 아닙니다 (조치 계정의 RoleBinding 이 없음).`);\nif (res.statusCode === 404) return refuse(`${tgt} Deployment 가 없습니다.`);\nif (res.statusCode !== 200) return refuse(`Deployment 조회 실패 (${res.statusCode}).`);\nconst ann = res.body.metadata?.annotations ?? {};\nconst allowed = String(ann['kube-chatops.io/actions'] ?? '').split(',').map(x => x.trim()).filter(Boolean);\nif (!allowed.includes(req.op)) return refuse(`${tgt} 는 \\`${req.op}\\` 조치를 허용하지 않았습니다 (허용: ${allowed.join(', ') || '없음'}). 허용하려면 Deployment 에 어노테이션 \\`kube-chatops.io/actions\\` 를 넣습니다.`);\nlet manifest = null, max = 4;\nif (req.op !== 'restart') {\n  manifest = String(ann['kube-chatops.io/manifest'] ?? '');\n  if (!/^[A-Za-z0-9._-]+(\\/[A-Za-z0-9._-]+)*\\.ya?ml$/.test(manifest) || manifest.includes('..')) return refuse(`${tgt} 에 배포 파일 경로가 없거나 올바르지 않습니다 (어노테이션 \\`kube-chatops.io/manifest\\`).`);\n  // 파드에 어노테이션을 달 수 있는 사람이 다른 파일(보안 정책 등)을 가리키게 하지 못하도록, 그 네임스페이스의 폴더 안만 허용한다.\n  // 파일 안에 이 Deployment 가 있는지는 파일을 읽은 뒤(파일 고치기) 다시 본다.\n  if (!manifest.startsWith(`${req.namespace}/`)) return refuse(`${tgt} 의 배포 파일 \\`${manifest}\\` 이 \\`${req.namespace}/\\` 폴더 밖에 있어 고치지 않습니다.`);\n  const n = Number(ann['kube-chatops.io/max-replicas'] ?? 4);\n  max = Number.isInteger(n) && n >= 1 && n <= 50 ? n : 4;\n}\nreturn [{ json: { ...req, ok: true, manifest, max_replicas: max } }];"
        }
       },
       {
@@ -2242,6 +2450,46 @@ data:
        ]
       },
       "Deployment 조치?": {
+       "main": [
+        [
+         {
+          "node": "제안 사용",
+          "type": "main",
+          "index": 0
+         }
+        ],
+        [
+         {
+          "node": "답장 정리",
+          "type": "main",
+          "index": 0
+         }
+        ]
+       ]
+      },
+      "제안 사용": {
+       "main": [
+        [
+         {
+          "node": "제안 확인",
+          "type": "main",
+          "index": 0
+         }
+        ]
+       ]
+      },
+      "제안 확인": {
+       "main": [
+        [
+         {
+          "node": "제안 유효?",
+          "type": "main",
+          "index": 0
+         }
+        ]
+       ]
+      },
+      "제안 유효?": {
        "main": [
         [
          {
