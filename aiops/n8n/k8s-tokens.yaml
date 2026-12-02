@@ -1,6 +1,6 @@
 # 조치 계정(n8n-actions, n8n-mlops)의 토큰을 TokenRequest 로 받아 n8n 자격 증명에 넣는 스크립트 (12-03, 보안 검토 18).
 # 예전에는 만료 없는 ServiceAccount 토큰 Secret 을 썼다. 지금은:
-#   - 토큰은 24시간짜리이고 이 n8n 파드에 묶인다 (파드가 지워지면 바로 무효).
+#   - 토큰은 24시간짜리다. (파드에 묶을 수는 없다: API 서버는 그 파드의 ServiceAccount 토큰만 파드에 묶어 준다)
 #   - init 컨테이너가 한 번, token-refresh 컨테이너가 1시간마다 새로 받아 자격 증명을 덮어쓴다 (ID 고정).
 #   - 토큰을 받을 수 있는 것은 n8n 파드의 ServiceAccount(n8n) 뿐이고, 그 토큰은 이 두 컨테이너에만 마운트된다.
 # 토큰 값은 로그에 쓰지 않는다. 실패하면 이전 토큰이 만료(24시간)될 때까지 그대로 쓰인다.
@@ -21,9 +21,7 @@ data:
     ];
 
     function request(sa) {
-      const body = JSON.stringify({ apiVersion: "authentication.k8s.io/v1", kind: "TokenRequest", spec: {
-        expirationSeconds: HOURS * 3600,
-        boundObjectRef: { apiVersion: "v1", kind: "Pod", name: process.env.POD_NAME, uid: process.env.POD_UID } } });
+      const body = JSON.stringify({ apiVersion: "authentication.k8s.io/v1", kind: "TokenRequest", spec: { expirationSeconds: HOURS * 3600 } });
       return new Promise((resolve, reject) => {
         const req = https.request(`${API}/api/v1/namespaces/aiops/serviceaccounts/${sa}/token`, {
           method: "POST", ca: fs.readFileSync(`${SA_DIR}/ca.crt`), timeout: 15000,
@@ -32,7 +30,8 @@ data:
           let data = "";
           res.on("data", d => (data += d));
           res.on("end", () => {
-            if (res.statusCode !== 201) return reject(new Error(`${sa}: TokenRequest ${res.statusCode}`));
+            // 거절 이유(status.message)는 토큰을 담지 않으므로 적는다
+            if (res.statusCode !== 201) return reject(new Error(`${sa}: TokenRequest ${res.statusCode} ${(() => { try { return JSON.parse(data).message ?? ""; } catch { return ""; } })().slice(0, 200)}`));
             const token = JSON.parse(data).status?.token;
             token ? resolve(token) : reject(new Error(`${sa}: 응답에 토큰 없음`));
           });

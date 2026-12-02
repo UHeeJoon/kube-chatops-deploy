@@ -91,11 +91,6 @@ spec:
               valueFrom: { secretKeyRef: { name: n8n-mlops-webhook, key: token, optional: true } }
             - name: GITHUB_TOKEN # kube-chatops-deploy 만 Contents 읽기·쓰기 (fine-grained PAT)
               valueFrom: { secretKeyRef: { name: n8n-github, key: token, optional: true } }
-            # 조치 계정 토큰을 이 파드에 묶어 받는다 (파드가 지워지면 무효)
-            - name: POD_NAME
-              valueFrom: { fieldRef: { fieldPath: metadata.name } }
-            - name: POD_UID
-              valueFrom: { fieldRef: { fieldPath: metadata.uid } }
           resources:
             requests: { cpu: 100m, memory: 256Mi }
             limits: { memory: 768Mi }
@@ -179,10 +174,6 @@ spec:
               valueFrom: { secretKeyRef: { name: aiops-pg-n8n, key: password } }
             - name: N8N_ENCRYPTION_KEY
               valueFrom: { secretKeyRef: { name: n8n, key: encryption_key } }
-            - name: POD_NAME
-              valueFrom: { fieldRef: { fieldPath: metadata.name } }
-            - name: POD_UID
-              valueFrom: { fieldRef: { fieldPath: metadata.uid } }
           resources:
             requests: { cpu: 10m, memory: 64Mi }
             limits: { memory: 512Mi } # 갱신할 때 n8n CLI 가 잠깐 뜬다
