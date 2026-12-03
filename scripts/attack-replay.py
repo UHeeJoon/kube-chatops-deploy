@@ -93,6 +93,13 @@ def java(cmd: str) -> str:
     return sh(f"kubectl -n demo exec {pod_of('attack-lab-java')} -- sh -c {shlex.quote(cmd)}")
 
 
+def py_rce(cmd: str) -> str:
+    """attack-lab-python 의 /run 을 파드 안에서 부른다. 셸을 실행하는 것은 exec 로 들어온 프로세스가 아니라 웹 앱(python3)이다."""
+    url = "http://localhost:8080/run?c=" + urllib.parse.quote(cmd)
+    code = f"import urllib.request as u; print(u.urlopen({url!r}, timeout=15).read().decode())"
+    return sh(f"kubectl -n demo exec {pod_of('attack-lab-python')} -- python3 -c {shlex.quote(code)}")
+
+
 def outside(cmd: str) -> str:
     """클러스터 안의 임시 파드에서 게이트웨이로 (Cloudflare 가 붙이는 실제 IP 헤더를 흉내 낸다)."""
     return sh(f"kubectl -n {NS_TMP} exec curl -- sh -c {shlex.quote(cmd)}", timeout=300)
@@ -199,10 +206,16 @@ def limits() -> list[dict]:
     rows.append(("한도 바로 아래의 요청 90건/10초", out.replace("\n", ", ").strip()))
     out = php("id; cat /etc/passwd | head -1")
     rows.append(("kubectl exec 로 들어온 셸의 명령 (웹 서버 자식이 아님)", "실행됨" if "uid=" in out else "막힘"))
+    q = 'sum(tetragon_policy_events_total{policy="webshell-python-audit", pod=~"attack-lab-python-.*"})'
+    n0 = sum(float(r["value"][1]) for r in prom(q))
+    out = py_rce("id")
+    time.sleep(45)  # Tetragon 지표 수집 주기
+    n1 = sum(float(r["value"][1]) for r in prom(q))
+    rows.append(("python 웹 앱의 원격 명령 실행 (차단 전환 전: 기록만)", ("실행됨" if "uid=" in out else "막힘") + f", Tetragon 기록 +{n1 - n0:.0f}"))
     time.sleep(150)  # 알림 규칙 평가(30초) + 5분 창의 앞부분
     after = {r["metric"]["alertname"] for r in prom('ALERTS{alertstate=~"firing|pending", category="security"}')}
     new = sorted(after - before)
-    return [{"what": w, "result": r} for w, r in rows] + [{"what": "위 다섯 가지 뒤 새로 뜬 보안 알림", "result": ", ".join(new) or "없음"}]
+    return [{"what": w, "result": r} for w, r in rows] + [{"what": "위 여섯 가지 뒤 새로 뜬 보안 알림", "result": ", ".join(new) or "없음"}]
 
 
 def run(s) -> dict:

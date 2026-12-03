@@ -1,0 +1,73 @@
+# 보안 검증용 취약 앱 (python 웹 앱의 원격 명령 실행 흉내). README.md 참고. 외부 노출 없음.
+# demo-app 과 같은 python:3.12-slim 이라 인터프리터가 /usr/local/bin/python3 에 있다 → webshell-python-audit 이 같은 규칙으로 본다.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: attack-lab-python
+  namespace: demo
+data:
+  app.py: |
+    # 일부러 취약: /run?c=<명령> 을 그대로 셸에서 실행한다 (템플릿 주입·역직렬화로 RCE 가 난 python 앱과 같은 동작)
+    import subprocess
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import parse_qs, urlparse
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            u = urlparse(self.path)
+            if u.path == "/run":
+                c = parse_qs(u.query).get("c", ["id"])[0]
+                p = subprocess.run(c, shell=True, capture_output=True, text=True, timeout=10)
+                body = p.stdout + p.stderr + f"exit={p.returncode}\n"
+            else:
+                body = "ok\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+        def log_message(self, *a):
+            pass
+
+    ThreadingHTTPServer(("0.0.0.0", 8080), H).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: attack-lab-python
+  namespace: demo
+  labels: { app.kubernetes.io/name: attack-lab-python, app.kubernetes.io/part-of: kube-chatops, kube-chatops/purpose: security-test }
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app.kubernetes.io/name: attack-lab-python }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: attack-lab-python, kube-chatops/purpose: security-test }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: python
+          image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+          command: [/usr/local/bin/python3, /code/app.py]
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 96Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: code, mountPath: /code, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: code
+          configMap: { name: attack-lab-python }
+        - name: tmp
+          emptyDir: { sizeLimit: 8Mi }
