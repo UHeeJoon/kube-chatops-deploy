@@ -22,7 +22,7 @@ spec:
             )
           labels: { severity: critical, kube_chatops: "true", category: security }
           annotations:
-            summary: '{{ $labels.pod }} 에서 웹 서버({{ $labels.binary }})가 셸 실행을 시도해 차단했습니다 (5분간 약 {{ $value | printf "%.0f" }}회)'
+            summary: '{{ $labels.pod }} 에서 웹 서버({{ reReplaceAll ".*/" "" $labels.binary }})가 셸 실행을 시도해 차단했습니다 (5분간 약 {{ $value | printf "%.0f" }}회)'
             action_taken: "Tetragon Sigkill: 셸을 띄우려던 자식 프로세스만 종료, 웹 서버는 유지"
         - alert: DemoWebshellRepeated
           # 같은 파드에서 5분에 3번 이상 차단 = 공격자가 실행 경로를 쥐고 계속 시도 중.
@@ -49,7 +49,7 @@ spec:
             )
           labels: { severity: critical, kube_chatops: "true", category: security }
           annotations:
-            summary: '{{ $labels.pod }} 에서 웹 서버({{ $labels.binary }})가 웹 루트·시스템 경로에 쓰려다 거부됨 (5분간 약 {{ $value | printf "%.0f" }}회)'
+            summary: '{{ $labels.pod }} 에서 웹 서버({{ reReplaceAll ".*/" "" $labels.binary }})가 웹 루트·시스템 경로에 쓰려다 거부됨 (5분간 약 {{ $value | printf "%.0f" }}회)'
             action_taken: "Tetragon BPF LSM: 그 쓰기만 EPERM 으로 실패, 웹 서버는 유지"
         - alert: DemoCompromiseBlocked
           # 임시 경로에 내려받은 파일 실행, 권한 상승 도구 실행, setuid 비트 설정 (dropper-block, privesc-block).
@@ -62,5 +62,5 @@ spec:
             )
           labels: { severity: critical, kube_chatops: "true", category: security, auto_action: quarantine }
           annotations:
-            summary: '{{ $labels.pod }} 에서 {{ $labels.policy }} 규칙에 걸린 실행({{ $labels.binary }})을 막고 파드를 격리합니다'
+            summary: '{{ $labels.pod }} 에서 {{ $labels.policy }} 규칙에 걸린 실행({{ reReplaceAll ".*/" "" $labels.binary }})을 막고 파드를 격리합니다'
             action_taken: "Tetragon Sigkill(그 프로세스 종료) + n8n 격리(라벨 제거, 네트워크 전부 차단, 파드 보존)"
