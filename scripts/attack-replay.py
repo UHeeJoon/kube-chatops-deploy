@@ -7,8 +7,9 @@
 
 사용: python3 scripts/attack-replay.py [--only waf,flow] [--out replay.json]
 전제: kubectl 이 클러스터를 가리킴. demo 의 attack-lab, WAF, Tetragon 정책, 알림 규칙, n8n·에이전트가 떠 있음.
-주의: 실제로 알림이 뜨고 에이전트가 조사한다 (알림 하나에 $0.1 안팎, 전체 약 $1). 격리된 attack-lab 파드가 남는다
-      (Slack 보고서의 [격리 파드 삭제] 버튼으로 지운다). 전체 15~20분.
+주의: 실제로 알림이 뜨고 에이전트가 조사한다 (알림 하나에 $0.1 안팎, 전체 약 $1). 전체 15~20분.
+      이 실행이 격리시킨 attack-lab 파드는 끝날 때 지운다 (격리 라벨이 붙은 것만). 증거로 남기려면 --keep.
+      남겨 두어도 자동 격리 상한은 앱별로 세므로 demo-app 의 자동 격리를 막지 않는다 (보안 검토 9).
 
 측정 방법
 - 알림: Prometheus ALERTS{alertstate="firing"} 가 처음 보인 시각 (스크립트가 포트포워드를 직접 연다)
@@ -245,6 +246,7 @@ def main() -> None:
     ap.add_argument("--only", default="")
     ap.add_argument("--out", default="attack-replay.json")
     ap.add_argument("--skip-limits", action="store_true")
+    ap.add_argument("--keep", action="store_true", help="이 실행이 격리시킨 파드를 지우지 않는다")
     a = ap.parse_args()
     only = {k for k in a.only.split(",") if k}
     pf = subprocess.Popen(["kubectl", "-n", "monitoring", "port-forward", "svc/kube-prometheus-kube-prome-prometheus", f"{PROM_PORT}:9090"],
@@ -271,6 +273,11 @@ def main() -> None:
     finally:
         sh(f"kubectl delete ns {NS_TMP} --wait=false")
         pf.terminate()
+        for pod in sorted({r["quarantined_pod"] for r in results if r.get("quarantined_pod") and r.get("quarantine_seconds") is not None}):
+            if a.keep:
+                print(f"격리 파드를 남겼다: demo/{pod}")
+            else:  # 격리 라벨이 붙은 그 이름의 파드만 지운다
+                sh(f"kubectl -n demo delete pod --field-selector metadata.name={pod} -l security.kube-chatops/quarantine=true --wait=false")
         json.dump({"at": datetime.now(timezone.utc).isoformat(), "results": results, "limits": lim}, open(a.out, "w"), ensure_ascii=False, indent=1)
     print("\n| 단계 | 공격 | 막힘 | 알림 | 격리 | 보고 | 조사 비용 |\n|---|---|---|---|---|---|---|")
     for r in results:
