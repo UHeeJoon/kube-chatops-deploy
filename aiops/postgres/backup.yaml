@@ -56,7 +56,7 @@ spec:
           containers:
             - name: dump
               # DB 와 같은 이미지 (pg_dump 판이 서버와 같아야 한다)
-              image: ghcr.io/cloudnative-pg/postgresql:18.3-system-trixie@sha256:0f29b435fb501ee534cd0c555d122a6b8e90de477de8e8381c82c5e10d9a9de4 # DB 와 같은 이미지, digest 고정 (12-03, Kyverno)
+              image: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f # DB 와 같은 이미지, digest 고정 (12-03, Kyverno)
               command: ["/bin/bash", "-euo", "pipefail", "-c"]
               args:
                 - |
