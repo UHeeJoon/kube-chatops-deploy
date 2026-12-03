@@ -1,6 +1,6 @@
 # agent
 # 들어옴: aiops 내부(n8n) 의 8080. 스크레이프는 기준선이 허용.
-# 나감: aiops-pg(5432), mcp ns(8080), mcp-runbook(8080), n8n(5678, 조사 결과 전달), Tempo(4317), api.anthropic.com(443, 아래 Cilium FQDN 정책). 그 외 외부 차단.
+# 나감: aiops-pg(5432), mcp ns(8080), mcp-runbook(8080), n8n(5678, 조사 결과 전달), Tempo(4317), KubeScope backend(8080, MCP), api.anthropic.com(443, 아래 Cilium FQDN 정책). 그 외 외부 차단.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: agent, namespace: aiops }
@@ -43,6 +43,13 @@ spec:
             matchLabels: { app.kubernetes.io/name: tempo }
       ports:
         - { port: 4317, protocol: TCP }
+    - to: # KubeScope MCP (리소스 상태·변화·원인 사슬, 읽기 전용, API 토큰)
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kubescope }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: backend }
+      ports:
+        - { port: 8080, protocol: TCP }
 ---
 # Claude API 만 이름으로 허용. Cilium DNS 프록시가 kube-dns 응답을 보고 api.anthropic.com 의 IP 만 열어 준다.
 # (IP 대역으로 열면 같은 CDN 의 다른 사이트까지 열린다)
