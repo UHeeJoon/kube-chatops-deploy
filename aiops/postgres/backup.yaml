@@ -6,7 +6,8 @@
 #     DB 가 있는 노드의 디스크를 잃어도 백업은 남고, PVC 를 지워도 볼륨은 남는다.
 #   - 지키는 것: 잘못된 삭제·마이그레이션, DB 손상, 노드 하나의 디스크 손실.
 #   - 지키지 못하는 것: 클러스터 전체 손실 (같은 클러스터 안의 볼륨이다), 마지막 덤프 이후의 변경 (최대 하루).
-#     더 가려면 MinIO 등 바깥 저장소로 CNPG barman 백업(WAL 보관, 시점 복구)을 붙인다. 접근 키가 필요해 여기서는 하지 않았다.
+#     12-03 부터 MinIO 로 Barman 플러그인 백업(WAL 보관, 시점 복구)도 한다 (objectstore.yaml). 이 덤프는 DB 하나만 되돌릴 때 쓴다.
+#     되돌리는 절차: langGraph/docs/aiops-pg-restore-runbook.md
 #   - 비밀번호는 CNPG 가 쓰는 역할별 Secret 을 그대로 참조한다 (새 자격 증명을 만들지 않는다). 각 역할은 자기 DB 의 주인이라 덤프할 수 있다.
 #
 # 복구 (예: agent DB 를 그날 상태로):
@@ -137,3 +138,19 @@ spec:
           annotations:
             summary: 'aiops-pg 백업이 36시간 넘게 성공하지 못함'
             description: '대화 상태·사건·n8n·검색 색인·모델 레지스트리가 이 DB 하나에 있다. kubectl -n aiops get job -l app.kubernetes.io/name=aiops-pg-dump 와 그 파드 로그를 본다.'
+        # 아래 둘은 Barman 플러그인의 WAL 보관(objectstore.yaml, 12-03). 플러그인 백업은 cnpg_collector_last_available_backup_timestamp 를 채우지 않아(0) WAL 지표로 본다.
+        # 마지막 실패가 마지막 성공보다 나중이면 지금 실패하는 중이다 (재시작 중의 일시 실패는 for 로 거른다)
+        - alert: AiopsPgWalArchiveFailing
+          expr: cnpg_pg_stat_archiver_last_failed_time{namespace="aiops"} > cnpg_pg_stat_archiver_last_archived_time{namespace="aiops"}
+          for: 15m
+          labels: { severity: critical }
+          annotations:
+            summary: 'aiops-pg 의 WAL 을 MinIO 에 올리지 못함 (15분째)'
+            description: '시점 복구가 마지막 성공 시점에서 멈춘다. 올리지 못한 WAL 이 DB 볼륨에 쌓이므로 오래 두면 디스크가 찬다. kubectl -n aiops logs aiops-pg-1 -c plugin-barman-cloud, MinIO 상태, aiops-pg 의 NetworkPolicy 를 본다.'
+        - alert: AiopsPgWalArchiveStalled
+          expr: cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="aiops"} > 7200
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: 'aiops-pg 가 2시간 넘게 WAL 을 올리지 않음'
+            description: 'archive_timeout 이 5분이라 쓰기가 있으면 적어도 5분마다 올린다. DB 가 정말 조용한지, 보관이 멈췄는지 kubectl -n aiops get cluster aiops-pg 의 ContinuousArchiving 조건으로 본다.'
