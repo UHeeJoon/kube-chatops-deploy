@@ -41,6 +41,9 @@ spec:
               valueFrom: { secretKeyRef: { name: chat-gateway-api, key: token } }
             - { name: N8N_WEBHOOK_URL, value: "http://n8n.aiops.svc:5678/webhook/chat" }
             - { name: ALERT_CHANNEL, value: C0CLECWG67R } # 알림을 올릴 Slack 채널 ID
+            # KubeScope 채널로 함께 보내기 (알림 조사 결과, 실행한 조치). Secret 이 없으면 끈 채로 뜬다.
+            - name: KUBESCOPE_HOOK_TOKEN
+              valueFrom: { secretKeyRef: { name: chat-gateway-kubescope, key: token, optional: true } }
           resources:
             requests: { cpu: 20m, memory: 96Mi }
             limits: { memory: 256Mi }
