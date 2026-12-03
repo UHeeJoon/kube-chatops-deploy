@@ -1,6 +1,6 @@
 # aiops 전용 PostgreSQL (CNPG). n8n, 에이전트 체크포인트, RAG(pgvector), MLflow(mlops ns) 가 같이 쓴다.
 # 이미지 18.7-system-trixie 에 pgvector(0.8.7)가 들어 있다.
-# 인스턴스 1개 + longhorn-single. 백업은 MinIO 연동 후 추가.
+# 인스턴스 1개 + longhorn-single. 백업은 Barman Cloud 플러그인으로 MinIO 에 (objectstore.yaml, 12-03).
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -19,6 +19,13 @@ spec:
     parameters:
       shared_buffers: 128MB
       max_connections: "100"
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      enabled: true # 서버가 채우는 기본값. 적지 않으면 Argo 가 계속 OutOfSync 로 본다
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: aiops-pg-backup
+        serverName: aiops-pg-20261203 # 클러스터를 새로 만들면 이 이름도 바꾼다 (같은 경로에 다시 쓰지 않게)
   bootstrap:
     initdb:
       database: postgres_init

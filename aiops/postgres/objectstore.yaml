@@ -1,0 +1,46 @@
+# aiops-pg 를 MinIO(버킷 aiops-pg-backup)에 백업한다 (12-03, 보안 검토 29). WAL 을 계속 올리고 매일 전체 백업.
+# 전에는 같은 클러스터의 PVC 에 남기는 pg_dump(backup.yaml) 뿐이었다. 그것은 그대로 둔다 (논리 덤프는 다른 판으로 옮길 때 쓴다).
+# MinIO 사용자는 이 버킷만 읽고 쓴다 (homelab components/data/minio-provision). 자격 증명은 Vault kube-chatops/aiops-pg-backup.
+# 복구: postgres-cluster 와 같은 방식 (bootstrap.recovery + externalClusters[].plugin, langGraph/docs/cnpg-barman-plugin-plan.md).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: aiops-pg-backup-s3
+  namespace: aiops
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { name: vault, kind: SecretStore }
+  target: { name: aiops-pg-backup-s3, creationPolicy: Owner }
+  data:
+    - secretKey: ACCESS_KEY_ID
+      remoteRef: { key: kube-chatops/aiops-pg-backup, property: access_key }
+    - secretKey: ACCESS_SECRET_KEY
+      remoteRef: { key: kube-chatops/aiops-pg-backup, property: secret_key }
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: aiops-pg-backup
+  namespace: aiops
+spec:
+  retentionPolicy: "14d"
+  configuration:
+    destinationPath: s3://aiops-pg-backup
+    endpointURL: http://minio.storage.svc.cluster.local
+    s3Credentials:
+      accessKeyId: { name: aiops-pg-backup-s3, key: ACCESS_KEY_ID }
+      secretAccessKey: { name: aiops-pg-backup-s3, key: ACCESS_SECRET_KEY }
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: aiops-pg-daily
+  namespace: aiops
+spec:
+  schedule: "0 30 2 * * *" # 매일 02:30 UTC (초 분 시 …). postgres-cluster(02:00) 와 겹치지 않게
+  backupOwnerReference: self
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+  cluster:
+    name: aiops-pg
