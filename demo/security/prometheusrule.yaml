@@ -50,7 +50,7 @@ spec:
           labels: { severity: critical, kube_chatops: "true", category: security }
           annotations:
             summary: '{{ $labels.pod }} 에서 웹 서버({{ reReplaceAll ".*/" "" $labels.binary }})가 웹 루트·시스템 경로에 쓰려다 거부됨 (5분간 약 {{ $value | printf "%.0f" }}회)'
-            action_taken: "Tetragon BPF LSM: 그 쓰기만 EPERM 으로 실패, 웹 서버는 유지"
+            action_taken: "Tetragon Override: 그 쓰기만 EPERM 으로 실패, 웹 서버는 유지"
         - alert: DemoCompromiseBlocked
           # 임시 경로에 내려받은 파일 실행, 권한 상승 도구 실행, setuid 비트 설정 (dropper-block, privesc-block).
           # 이미 파일을 내려놓거나 권한을 바꾸려 한 것이라 침해가 진행 중인 것으로 본다 → 한 번이라도 먼저 격리하고 보고한다.

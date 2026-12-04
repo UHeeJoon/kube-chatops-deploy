@@ -1,6 +1,6 @@
 # MLflow tracking + model registry (실험 기록, 모델 버전, alias champion/challenger).
 # 메타데이터: aiops-pg 의 mlflow DB. 아티팩트: 서버가 MinIO s3://mlops/mlflow 로 프록시 (클라이언트는 MinIO 키가 필요 없다).
-# 호출자: 학습 파이프라인(mlops ns). UI 는 port-forward 로 본다 (외부 노출 안 함).
+# 호출자: 학습 파이프라인(mlops ns). UI 는 admin-gateway 의 HTTPRoute(httproute.yaml)로 본다.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
