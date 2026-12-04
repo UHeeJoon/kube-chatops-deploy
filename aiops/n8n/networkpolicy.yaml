@@ -18,7 +18,8 @@ spec:
         - namespaceSelector:
             matchLabels: { kubernetes.io/metadata.name: mlops }
           podSelector:
-            matchLabels: { app.kubernetes.io/name: anomaly-train }
+            matchExpressions: # 학습 결과(WF-04)와 정책 제안(WF-06)을 보내는 스텝 파드
+              - { key: app.kubernetes.io/name, operator: In, values: [anomaly-train, policy-learn] }
       ports:
         - { port: 5678, protocol: TCP }
   egress:

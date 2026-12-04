@@ -1,0 +1,70 @@
+# 정책 제안 학습 (Argo Workflows): Tetragon 기록 → 공격 세션·평소 행동 → 정책 제안 → n8n WF-06 승인 카드.
+#   run    : Loki 의 Tetragon 기록(7일) + MinIO 에 쌓은 날짜별 기록(28일)을 분석. 결과는 MLflow 실험 tetragon-policy,
+#            제안이 있으면 n8n /webhook/policy 로 (Slack 카드: 차단으로 PR / 무시).
+#   notify : (onExit) 실패했을 때만 알린다.
+# 이 파이프라인은 아무것도 바꾸지 않는다: 제안만 낸다. PR 은 사람이 카드에서 승인했을 때 n8n 이 올리고, 머지도 사람이 한다.
+# 설계: langGraph docs/tetragon-policy-learning-design.md. 코드: kube-chatops ml/policy-learn.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: policy-learn
+  namespace: mlops
+  labels: { app.kubernetes.io/part-of: kube-chatops }
+spec:
+  entrypoint: run
+  onExit: notify
+  serviceAccountName: argo-workflow
+  synchronization:
+    mutexes: [{ name: policy-learn }]
+  activeDeadlineSeconds: 900
+  ttlStrategy: { secondsAfterSuccess: 604800, secondsAfterFailure: 1209600 }
+  podGC: { strategy: OnPodSuccess, deleteDelayDuration: 1h }
+  arguments:
+    parameters:
+      - { name: days, value: "7" } # Loki 보존 기간
+      - { name: history-days, value: "28" }
+      - { name: slack-channel, value: "" }
+  podMetadata:
+    labels: { app.kubernetes.io/name: policy-learn, app.kubernetes.io/part-of: kube-chatops }
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile: { type: RuntimeDefault }
+  volumes:
+    - { name: tmp, emptyDir: { sizeLimit: 256Mi } }
+  templateDefaults:
+    retryStrategy: { limit: "2", retryPolicy: OnError }
+    container:
+      image: ghcr.io/uheejoon/kube-chatops/policy-learn@sha256:869d46e86ff0ec8b7a7103d023ac52c87247329b281aa6f3491a0c33639f2586
+      envFrom:
+        - secretRef: { name: mlops-s3 }
+      env:
+        - { name: MLFLOW_TRACKING_URI, value: "http://mlflow.mlops.svc:5000" }
+        - { name: LOKI_URL, value: "http://loki.monitoring.svc:3100" }
+        - { name: S3_ENDPOINT, value: "http://minio.storage.svc.cluster.local" }
+        - { name: S3_BUCKET, value: mlops }
+        - { name: ARGO_WORKFLOW_NAME, value: "{{workflow.name}}" }
+        - { name: N8N_WEBHOOK_URL, value: "http://n8n.aiops.svc:5678/webhook/policy" }
+        - name: N8N_WEBHOOK_TOKEN
+          valueFrom: { secretKeyRef: { name: mlops-n8n-webhook, key: token, optional: true } }
+        - { name: SLACK_CHANNEL, value: "{{workflow.parameters.slack-channel}}" }
+      resources:
+        requests: { cpu: 50m, memory: 192Mi }
+        limits: { memory: 512Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+      volumeMounts:
+        - { name: tmp, mountPath: /tmp }
+  templates:
+    - name: run
+      container:
+        args: [run, --days, "{{workflow.parameters.days}}", --history-days, "{{workflow.parameters.history-days}}"]
+      outputs:
+        parameters:
+          - { name: proposals, valueFrom: { path: /tmp/outputs/proposals, default: "0" } }
+    - name: notify
+      container:
+        args: [notify, --status, "{{workflow.status}}", --failures, "{{workflow.failures}}"]

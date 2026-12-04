@@ -1,0 +1,16 @@
+# 매일 04:00 KST 에 정책 제안 학습. 제안이 없으면 조용히 끝난다 (MLflow 에만 남는다).
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: policy-learn-daily
+  namespace: mlops
+  labels: { app.kubernetes.io/part-of: kube-chatops }
+spec:
+  schedules: ["0 4 * * *"]
+  timezone: Asia/Seoul
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 4
+  failedJobsHistoryLimit: 4
+  workflowSpec:
+    workflowTemplateRef: { name: policy-learn }

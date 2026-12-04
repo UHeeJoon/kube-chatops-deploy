@@ -1,0 +1,48 @@
+# 정책 제안 학습 파드 (Argo Workflows, 라벨 app.kubernetes.io/name=policy-learn)
+# 들어옴: 없음.
+# 나감: Loki(monitoring:3100, Tetragon 기록 읽기), MinIO(storage:9000), MLflow(5000), n8n(aiops:5678, 제안 알림),
+#       kube-apiserver(Argo 실행기가 스텝 결과를 기록). DNS 는 기준선이 허용. 클러스터 API 권한은 argo-workflow 의 것뿐이다.
+# Loki 쪽 수신 허용은 homelab components/platform/network-policies/monitoring-netpol.yaml (policy-learn-loki-ingress).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: policy-learn, namespace: mlops }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: policy-learn }
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: loki }
+      ports:
+        - { port: 3100, protocol: TCP }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: storage }
+          podSelector:
+            matchLabels: { v1.min.io/tenant: myminio }
+      ports:
+        - { port: 9000, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: mlflow }
+      ports:
+        - { port: 5000, protocol: TCP }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: aiops }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: n8n }
+      ports:
+        - { port: 5678, protocol: TCP }
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: policy-learn-apiserver, namespace: mlops }
+spec:
+  endpointSelector:
+    matchLabels: { app.kubernetes.io/name: policy-learn }
+  egress:
+    - toEntities: [kube-apiserver]
