@@ -9,6 +9,7 @@
 
 안전장치
 - HTTPRoute 없음, NetworkPolicy 로 들고 나는 통신 모두 차단. `kubectl exec` 로 파드 안에서만 부른다.
+- 런타임 보호 라벨 `kube-chatops.io/runtime-guard: audit`: curl·wget·패키지 설치·시스템 경로 지우기를 **기록만** 한다 (demo-app 등은 `enforce` 라 curl·wget 실행이 종료된다). 아래 재현이 파드 안의 curl·wget 을 쓰기 때문이다.
 - demo 의 TracingPolicyNamespaced `webshell-block` 이 셸 실행을, `webroot-tamper-block`·`dropper-block`·`privesc-block` 이 웹 루트 쓰기·투하 파일 실행·권한 상승을 커널에서 막는다.
 
 재현

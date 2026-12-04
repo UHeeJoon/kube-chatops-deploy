@@ -42,7 +42,9 @@ spec:
     matchLabels: { app.kubernetes.io/name: attack-lab-php }
   template:
     metadata:
-      labels: { app.kubernetes.io/name: attack-lab-php, kube-chatops/purpose: security-test }
+      # runtime-guard: 클러스터의 런타임 보호 정책(homelab tetragon-policies/runtime-guard.yaml)이 이 라벨로 대상을 고른다.
+      # 여기는 audit(기록만): 재현을 파드 안의 curl·wget 으로 하므로(README) enforce 로 하면 재현 도구가 죽는다.
+      labels: { app.kubernetes.io/name: attack-lab-php, kube-chatops/purpose: security-test, kube-chatops.io/runtime-guard: audit }
     spec:
       automountServiceAccountToken: false
       # 웹 루트를 쓰기 가능하게 둔다 (업로드 취약점이 있는 흔한 PHP 앱 흉내). 코드는 시작할 때 ConfigMap 에서 복사

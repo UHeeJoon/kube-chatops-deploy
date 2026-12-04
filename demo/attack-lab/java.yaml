@@ -46,7 +46,9 @@ spec:
     matchLabels: { app.kubernetes.io/name: attack-lab-java }
   template:
     metadata:
-      labels: { app.kubernetes.io/name: attack-lab-java, kube-chatops/purpose: security-test }
+      # runtime-guard: 클러스터의 런타임 보호 정책(homelab tetragon-policies/runtime-guard.yaml)이 이 라벨로 대상을 고른다.
+      # 여기는 audit(기록만): 재현을 파드 안의 curl·wget 으로 하므로(README) enforce 로 하면 재현 도구가 죽는다.
+      labels: { app.kubernetes.io/name: attack-lab-java, kube-chatops/purpose: security-test, kube-chatops.io/runtime-guard: audit }
     spec:
       automountServiceAccountToken: false
       securityContext:

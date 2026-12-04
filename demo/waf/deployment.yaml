@@ -13,7 +13,8 @@ spec:
     matchLabels: { app.kubernetes.io/name: waf }
   template:
     metadata:
-      labels: { app.kubernetes.io/name: waf, app.kubernetes.io/part-of: kube-chatops }
+      # runtime-guard: 클러스터의 런타임 보호 정책(homelab tetragon-policies/runtime-guard.yaml)이 이 라벨로 대상을 고른다
+      labels: { app.kubernetes.io/name: waf, app.kubernetes.io/part-of: kube-chatops, kube-chatops.io/runtime-guard: enforce }
     spec:
       automountServiceAccountToken: false
       securityContext:
