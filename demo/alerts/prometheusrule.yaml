@@ -75,8 +75,13 @@ spec:
           annotations:
             summary: '{{ $labels.pod }} 만 이상으로 판정됩니다 (z = {{ $value | printf "%.1f" }})'
             description: "서비스 합계로는 알림 기준에 닿지 않지만 이 파드의 값이 평소에서 벗어나 있습니다. detect_anomalies 의 pods 와 이 파드의 로그·상태를 확인합니다."
+        # 격리된 파드는 뺀다: 보안 알림이 이미 같은 사건을 다루고, 격리 뒤의 재시작은 새 장애가 아니다 (12-04 중복 알림).
+        # 격리는 원래 라벨을 떼어 ReplicaSet 이 파드를 놓으므로 소유자가 빈다. kube-state-metrics 가 kube_pod_labels 를
+        # 내보내지 않아 격리 라벨 대신 이것으로 가린다 (demo 에는 컨트롤러 없이 만든 파드가 없다).
         - alert: DemoPodRestarting
-          expr: max by (namespace, pod) (increase(kube_pod_container_status_restarts_total{namespace="demo"}[10m])) >= 1
+          expr: |
+            max by (namespace, pod) (increase(kube_pod_container_status_restarts_total{namespace="demo"}[10m])) >= 1
+              unless on(namespace, pod) kube_pod_owner{namespace="demo", owner_kind=""}
           labels: { severity: warning, kube_chatops: "true" }
           annotations:
             summary: "{{ $labels.pod }} 가 최근 10분 안에 재시작했습니다"

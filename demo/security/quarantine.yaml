@@ -1,6 +1,10 @@
 # 격리: security.kube-chatops/quarantine=true 라벨이 붙은 파드는 들고 나는 통신을 모두 막는다.
 # Deny 규칙은 다른 어떤 허용 정책보다 우선한다.
 # 같은 노드의 kubelet(호스트) 은 막지 않는다: probe 가 실패해 컨테이너가 재시작되면 메모리 속 증거가 사라진다.
+# 그래서 kube-apiserver 엔터티는 넣지 않는다. API 서버가 호스트 네트워크로 도는 kube-master 에서는 호스트 identity 에
+# kube-apiserver 표식이 붙어, 이를 막으면 그 노드 kubelet 의 probe 까지 막힌다 (12-04 demo-app 격리 파드가 liveness 실패로
+# 20번 넘게 재시작, Hubble POLICY_DENY 초당 1.4건). 다른 노드의 API 서버는 remote-node 로 막히고,
+# 같은 노드 API 서버의 프록시는 RBAC(pods/proxy) 를 거친다. 나가는 통신은 그대로 모두 막는다 (probe 응답은 연결 추적으로 나간다).
 # kubectl logs·exec 는 네트워크가 아니라 kubelet 을 거치므로 계속 된다 (증거 확인용).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -11,7 +15,7 @@ spec:
   endpointSelector:
     matchLabels: { security.kube-chatops/quarantine: "true" }
   ingressDeny:
-    - fromEntities: [world, remote-node, ingress, kube-apiserver]
+    - fromEntities: [world, remote-node, ingress]
     - fromEndpoints: # 모든 ns 의 모든 파드
         - matchExpressions:
             - { key: io.kubernetes.pod.namespace, operator: Exists }
