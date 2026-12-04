@@ -20,6 +20,8 @@ spec:
       annotations:
         # 받는 토큰(Secret chat-gateway-kubescope)을 바꾸면 이 값을 올려 다시 띄운다 (토큰은 시작할 때 읽는다)
         kube-chatops/kubescope-hook-rev: "1"
+        # 저장소 연결 목록(repos.yaml)이나 GitHub 인증을 바꾸면 이 값을 올려 다시 띄운다
+        kube-chatops/repos-rev: "1"
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -47,6 +49,14 @@ spec:
             # KubeScope 채널로 함께 보내기 (알림 조사 결과, 실행한 조치). Secret 이 없으면 끈 채로 뜬다.
             - name: KUBESCOPE_HOOK_TOKEN
               valueFrom: { secretKeyRef: { name: chat-gateway-kubescope, key: token, optional: true } }
+            # 저장소 연결의 GitHub 인증 (app/repos.py). GitHub App 이 있으면 App 을, 없으면 토큰을 쓴다. 둘 다 없으면 저장소 기능만 꺼진다.
+            # App: 연결할 저장소에만 설치하고 권한은 Contents·Pull requests 읽기·쓰기. Secret chat-gateway-github-app 에 app_id, private_key(PEM).
+            - name: GITHUB_APP_ID
+              valueFrom: { secretKeyRef: { name: chat-gateway-github-app, key: app_id, optional: true } }
+            - name: GITHUB_APP_PRIVATE_KEY
+              valueFrom: { secretKeyRef: { name: chat-gateway-github-app, key: private_key, optional: true } }
+            - name: GITHUB_TOKEN # App 을 붙이기 전까지 쓰는 fine-grained PAT (kube-chatops-deploy 의 Contents 읽기·쓰기)
+              valueFrom: { secretKeyRef: { name: chat-gateway-github, key: token, optional: true } }
           resources:
             requests: { cpu: 20m, memory: 96Mi }
             limits: { memory: 256Mi }
@@ -62,8 +72,10 @@ spec:
             capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
+            - { name: repos, mountPath: /config, readOnly: true }
       volumes:
         - { name: tmp, emptyDir: { sizeLimit: 16Mi } }
+        - { name: repos, configMap: { name: chat-gateway-repos, optional: true } }
 ---
 apiVersion: v1
 kind: Service

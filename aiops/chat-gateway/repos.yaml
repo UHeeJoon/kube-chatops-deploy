@@ -1,0 +1,34 @@
+# 저장소 연결: n8n 워크플로가 GitHub 에 쓰는 일은 모두 chat-gateway 가 이 목록이 허용한 만큼만 대신 한다
+# (kube-chatops services/chat-gateway/app/repos.py). 워크플로에는 연결 이름(model, workloads, policy)만 있다.
+# 여기에 비밀은 없다. 인증은 chat-gateway 의 GitHub App(권장) 또는 토큰 하나 (deployment.yaml 의 env).
+#   repo           owner/name          branch         기본 브랜치 (없으면 main)
+#   file           용도가 파일 하나일 때 그 경로     paths / deny   고칠 수 있는 파일 / 그중 막을 파일 (`*` 는 `/` 도 넘는다)
+#   direct_commit  기본 브랜치에 바로 커밋 허용      pull_request   브랜치(branch_prefix 로 시작, 기본 policy/) + PR 허용
+# 고친 뒤에는 deployment.yaml 의 kube-chatops/repos-rev 를 올려 파드를 다시 띄운다 (뜰 때 한 번 읽는다).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: chat-gateway-repos
+  namespace: aiops
+  labels: { app.kubernetes.io/name: chat-gateway }
+data:
+  repos.json: |
+    {
+      "model": {
+        "repo": "UHeeJoon/kube-chatops-deploy",
+        "file": "mlops/anomaly-serve/inferenceservice.yaml",
+        "direct_commit": true
+      },
+      "workloads": {
+        "repo": "UHeeJoon/kube-chatops-deploy",
+        "paths": ["*/*/*.yaml"],
+        "deny": ["aiops/*", "mcp/*", ".github/*", "scripts/*", "*/security/*"],
+        "direct_commit": true,
+        "pull_request": true
+      },
+      "policy": {
+        "repo": "UHeeJoon/homelab",
+        "file": "components/operators/tetragon-policies/learned-policies.yaml",
+        "pull_request": true
+      }
+    }

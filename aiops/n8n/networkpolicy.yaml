@@ -1,8 +1,8 @@
 # n8n
 # 들어옴: aiops 내부(chat-gateway 등), monitoring(Alertmanager webhook, 스크레이프는 기준선), admin-gateway,
 #        mlops 학습 파이프라인(결과 webhook).
-# 나감: aiops 내부(DB, agent, chat-gateway), api.github.com(443, 아래 Cilium FQDN 정책), mlops 의 MLflow(5000)·예측 서버(8080),
-#       kube-apiserver(조치·워크플로 제출). Slack 은 chat-gateway 가 보낸다. 그 밖의 외부는 막는다 (12-03: 전에는 외부 443 전체).
+# 나감: aiops 내부(DB, agent, chat-gateway), mlops 의 MLflow(5000)·예측 서버(8080),
+#       kube-apiserver(조치·워크플로 제출). Slack 과 GitHub 는 chat-gateway 가 대신 한다 (n8n 에는 그 토큰도, 나가는 길도 없다). 그 밖의 외부는 막는다 (12-03: 전에는 외부 443 전체).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: n8n, namespace: aiops }
@@ -39,31 +39,6 @@ spec:
             matchLabels: { serving.kserve.io/inferenceservice: demo-anomaly }
       ports:
         - { port: 8080, protocol: TCP }
----
-# 외부는 GitHub API 만 이름으로 허용 (WF-03 의 증설·롤백 커밋, WF-04 의 모델 승격). n8n 은 GitHub 토큰과 조치 계정 토큰을 함께 가지므로
-# 아무 곳에나 나갈 수 있으면 흘러 나갈 길이 된다. Cilium DNS 프록시가 kube-dns 응답을 보고 api.github.com 의 IP 만 열어 준다.
-apiVersion: cilium.io/v2
-kind: CiliumNetworkPolicy
-metadata: { name: n8n-github, namespace: aiops }
-spec:
-  endpointSelector:
-    matchLabels: { app.kubernetes.io/name: n8n }
-  egress:
-    - toEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: kube-system
-            k8s-app: kube-dns
-      toPorts:
-        - ports:
-            - { port: "53", protocol: ANY }
-          rules:
-            dns:
-              - matchPattern: "*"
-    - toFQDNs:
-        - matchName: api.github.com
-      toPorts:
-        - ports:
-            - { port: "443", protocol: TCP }
 ---
 # Cilium Gateway 트래픽은 예약 신원 ingress 로 들어온다 (네임스페이스 셀렉터로는 안 잡힘)
 apiVersion: cilium.io/v2
