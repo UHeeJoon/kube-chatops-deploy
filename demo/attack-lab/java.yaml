@@ -6,13 +6,29 @@ metadata:
   namespace: demo
 data:
   Vuln.java: |
+    import com.sun.net.httpserver.HttpExchange;
     import com.sun.net.httpserver.HttpServer;
     import java.net.InetSocketAddress;
     import java.net.URLDecoder;
     import java.nio.charset.StandardCharsets;
+    import java.time.ZoneOffset;
+    import java.time.ZonedDateTime;
+    import java.time.format.DateTimeFormatter;
+    import java.util.Locale;
 
     // 일부러 취약: /run?c=<명령> 을 그대로 셸에서 실행한다 (Log4Shell 같은 원격 실행의 마지막 단계와 같은 동작)
     public class Vuln {
+        static final DateTimeFormatter CLF = DateTimeFormatter.ofPattern("dd/MMM/yyyy:HH:mm:ss Z", Locale.ENGLISH);
+
+        // 접근 로그 (Combined, 표준 출력): 실제 웹 서버처럼 요청이 남는다 → KubeScope 의 웹 요청 찾기. /healthz 는 남기지 않는다
+        static void access(HttpExchange ex, int code, int len) {
+            String ua = ex.getRequestHeaders().getFirst("User-Agent");
+            System.out.printf("%s - - [%s] \"%s %s %s\" %d %d \"-\" \"%s\"%n", ex.getRemoteAddress().getAddress().getHostAddress(),
+                ZonedDateTime.now(ZoneOffset.UTC).format(CLF), ex.getRequestMethod(), ex.getRequestURI().getRawPath() + (ex.getRequestURI().getRawQuery() == null ? "" : "?" + ex.getRequestURI().getRawQuery()),
+                ex.getProtocol(), code, len, ua == null ? "-" : ua);
+            System.out.flush();
+        }
+
         public static void main(String[] args) throws Exception {
             HttpServer s = HttpServer.create(new InetSocketAddress(8080), 0);
             s.createContext("/healthz", ex -> { byte[] b = "ok\n".getBytes(); ex.sendResponseHeaders(200, b.length); ex.getResponseBody().write(b); ex.close(); });
@@ -28,6 +44,7 @@ data:
                     out = ("error: " + e + "\n").getBytes();
                 }
                 ex.sendResponseHeaders(200, out.length); ex.getResponseBody().write(out); ex.close();
+                access(ex, 200, out.length);
             });
             s.start();
         }
@@ -46,6 +63,7 @@ spec:
     matchLabels: { app.kubernetes.io/name: attack-lab-java }
   template:
     metadata:
+      annotations: { kube-chatops/code: access-log } # Vuln.java 를 바꾸면 이 값도 바꿔 파드를 다시 띄운다
       # runtime-guard: 클러스터의 런타임 보호 정책(homelab tetragon-policies/runtime-guard.yaml)이 이 라벨로 대상을 고른다.
       # 여기는 audit(기록만): 재현을 파드 안의 curl·wget 으로 하므로(README) enforce 로 하면 재현 도구가 죽는다.
       labels: { app.kubernetes.io/name: attack-lab-java, kube-chatops/purpose: security-test, kube-chatops.io/runtime-guard: audit }
