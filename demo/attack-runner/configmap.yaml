@@ -162,8 +162,8 @@ data:
 
 
     def main():
-        pick = os.getenv("ATTACK_SCENARIO", "auto")
-        i = int(time.time() // (3 * 3600)) % len(SCENARIOS) if pick == "auto" else [s[0] for s in SCENARIOS].index(pick)
+        pick = os.getenv("ATTACK_SCENARIO", "auto")  # quiet = 조용한 공격만 (알림이 가는 시나리오 없이 판단만 시험)
+        i = None if pick == "quiet" else int(time.time() // (3 * 3600)) % len(SCENARIOS) if pick == "auto" else [s[0] for s in SCENARIOS].index(pick)
         try:
             cleanup()
         except Exception as e:
@@ -171,6 +171,8 @@ data:
         for name, cmd in QUIET:
             st, out = rce(PY, cmd)
             log(step="quiet", name=name, status=st, out=out[:160])
+        if i is None:
+            return
         name, expect, fn = SCENARIOS[i]
         log(step="scenario", name=name, expect=expect, phase="start")
         try:
