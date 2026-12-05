@@ -1,6 +1,8 @@
 # attack-runner 가 3시간마다 도는 공격 스크립트. 설계: langGraph docs/runtime-anomaly-judgement-design.md 3-1.
 # 공격은 kubectl exec 가 아니라 네트워크로 한다 → 웹 서버가 셸을 띄우는 실제 원격 실행 모양이 Tetragon 에 남는다.
 # 실행마다 시나리오 하나(차례로 돈다) + 조용한 공격(지금 규칙으로는 기록만 되는 것)을 돌고, 결과를 JSON 한 줄씩 남긴다.
+# 격리 공격(JAIL_EVERY_RUN): 차례 시나리오가 격리로 이어지지 않는 회차에는 격리로 이어지는 공격(투하·권한 상승·웹셸 반복) 하나를 돌아가며 더한다
+# → 3시간마다 격리 하나 (12-06 사용자 결정 (가)).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -124,6 +126,9 @@ data:
         ("traffic", "이상 탐지 모델 (요청 급감)", s_traffic),
     ]
 
+    # 격리로 이어지는 것: DemoCompromiseBlocked(투하·권한 상승 차단), DemoWebshellRepeated(5분에 웹셸 3번) → n8n 이 격리한다
+    JAIL = ["dropper", "privesc", "webshell"]
+
     # 조용한 공격: 원격 실행 뒤 흔히 하는 일. 지금 규칙에는 걸리지 않고 기록만 된다 → 런타임 이상 판단(P1~P3)이 잡아야 한다.
     QUIET = [
         ("discovery", "id; uname -a; head -3 /etc/passwd; env | cut -d= -f1 | head -20; ls /var/run/secrets 2>&1 | head -2"),
@@ -161,6 +166,15 @@ data:
             log(step="cleanup", pod=name, quarantined_at=at.isoformat())
 
 
+    def run(name, why="scenario"):
+        _, expect, fn = next(s for s in SCENARIOS if s[0] == name)
+        log(step=why, name=name, expect=expect, phase="start")
+        try:
+            log(step=why, name=name, expect=expect, phase="done", result=fn())
+        except Exception as e:
+            log(step=why, name=name, expect=expect, phase="error", error=str(e)[:200])
+
+
     def main():
         pick = os.getenv("ATTACK_SCENARIO", "auto")  # quiet = 조용한 공격만 (알림이 가는 시나리오 없이 판단만 시험)
         i = None if pick == "quiet" else int(time.time() // (3 * 3600)) % len(SCENARIOS) if pick == "auto" else [s[0] for s in SCENARIOS].index(pick)
@@ -173,12 +187,10 @@ data:
             log(step="quiet", name=name, status=st, out=out[:160])
         if i is None:
             return
-        name, expect, fn = SCENARIOS[i]
-        log(step="scenario", name=name, expect=expect, phase="start")
-        try:
-            log(step="scenario", name=name, expect=expect, phase="done", result=fn())
-        except Exception as e:
-            log(step="scenario", name=name, expect=expect, phase="error", error=str(e)[:200])
+        name = SCENARIOS[i][0]
+        run(name)
+        if os.getenv("JAIL_EVERY_RUN", "false") == "true" and name not in JAIL:
+            run(JAIL[int(time.time() // (3 * 3600)) % len(JAIL)], why="jail")
 
 
     main()

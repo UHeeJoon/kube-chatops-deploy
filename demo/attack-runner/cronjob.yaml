@@ -1,6 +1,7 @@
 # 공격 생성기: 3시간마다 attack-lab·게이트웨이·load-gen 을 공격해 탐지 → 알림 → 조사 → 격리가 매일 실제로 도는지 본다.
 # 설계: langGraph docs/runtime-anomaly-judgement-design.md 3-1. 스크립트는 configmap.yaml.
 # 실제 알림이 Slack 으로 가고 에이전트가 조사한다 (하루 $5 한도, 같은 알림 4시간 묶음). 시나리오마다 하루 한 번.
+# 격리는 회차마다 하나: 차례 시나리오가 격리로 이어지지 않으면 투하·권한 상승·웹셸 반복 가운데 하나를 더 돈다 (JAIL_EVERY_RUN).
 # 멈추기: kubectl -n demo patch cronjob attack-runner -p '{"spec":{"suspend":true}}'
 # 한 시나리오만 지금 돌리기: kubectl -n demo create job --from=cronjob/attack-runner attack-now (차례는 시각으로 정해진다)
 apiVersion: batch/v1
@@ -36,6 +37,7 @@ spec:
               env:
                 - { name: ATTACK_SCENARIO, value: auto }       # auto = 시각으로 차례, quiet = 조용한 공격만, 아니면 waf|webshell|tamper|rate|dropper|flow|privesc|traffic
                 - { name: KEEP_QUARANTINED_HOURS, value: "3" }  # 격리된 attack-lab 파드를 이만큼 둔 뒤 지운다
+                - { name: JAIL_EVERY_RUN, value: "true" }       # 회차마다 격리로 이어지는 공격 하나 (끄면 차례 시나리오만)
               resources:
                 requests: { cpu: 10m, memory: 32Mi }
                 limits: { memory: 96Mi }
