@@ -9,7 +9,7 @@
 - python: `/run?c=<명령>` 이 그대로 셸에서 실행된다 (python 웹 앱의 원격 실행 흉내, demo-app 과 같은 이미지). 지금은 `webshell-python-audit` 이 **기록만** 한다 (차단 전환 전, 보안 검토 7)
 
 안전장치
-- HTTPRoute 없음, NetworkPolicy 로 들고 나는 통신 모두 차단. `kubectl exec` 로 파드 안에서만 부른다.
+- HTTPRoute 없음, NetworkPolicy 로 들고 나는 통신 모두 차단. 들어올 수 있는 곳은 파드 안(`kubectl exec`)과 공격 생성기 `demo/attack-runner` 의 웹 포트뿐이다 (`service.yaml`, `networkpolicy.yaml` 의 `attack-lab-from-attack-runner`).
 - 런타임 보호 라벨 `kube-chatops.io/runtime-guard: audit`: curl·wget·패키지 설치·시스템 경로 지우기를 **기록만** 한다 (demo-app 등은 `enforce` 라 curl·wget 실행이 종료된다). 아래 재현이 파드 안의 curl·wget 을 쓰기 때문이다.
 - demo 의 TracingPolicyNamespaced `webshell-block` 이 셸 실행을, `webroot-tamper-block`·`dropper-block`·`privesc-block` 이 웹 루트 쓰기·투하 파일 실행·권한 상승을 커널에서 막는다. 정책은 `demo/security/tracingpolicy.yaml`, `demo/security/runtime-policies.yaml`, 알림 규칙은 `demo/security/prometheusrule.yaml` 에 있다.
 
@@ -30,4 +30,6 @@ kubectl -n demo exec deploy/attack-lab-php -- sh -c "curl -s --data-binary @/usr
 ```
 
 실제로 알림이 울리고 에이전트가 조사한다 (비용이 든다). 격리된 파드는 증거로 남으므로 확인이 끝나면 Slack 의 승인 버튼으로 지운다.
+공격 생성기 `demo/attack-runner` (CronJob) 가 3시간마다 시나리오 하나와 "조용한 공격"(둘러보기, kill, 지우기, 기록 지우기, 감싼 명령)을 네트워크로 돌린다. 격리된 attack-lab 파드는 3시간 뒤 그 작업이 지운다. 멈추기: `kubectl -n demo patch cronjob attack-runner -p '{"spec":{"suspend":true}}'`.
+
 전체 공격을 한 번에 다시 재현하고 시간을 재려면 `scripts/attack-replay.py` 를 쓴다 (이 스크립트는 자기가 격리시킨 attack-lab 파드를 끝날 때 지운다).

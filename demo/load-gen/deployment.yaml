@@ -47,6 +47,7 @@ spec:
   selector: { app.kubernetes.io/name: load-gen }
   ports:
     - { name: metrics, port: 9100, targetPort: metrics }
+    - { name: control, port: 9101, targetPort: control } # 장애 주입. 받는 곳은 아래 load-gen-control 이 attack-runner 로 제한
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -76,3 +77,20 @@ spec:
               - { key: app.kubernetes.io/name, operator: In, values: [demo-app, waf] }
       ports:
         - { port: 8080, protocol: TCP }
+---
+# 장애 주입 포트(9101)는 공격 생성기(demo/attack-runner)에서만 받는다 (트래픽 급감 시나리오).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: load-gen-control
+  namespace: demo
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: load-gen }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: attack-runner }
+      ports:
+        - { port: 9101, protocol: TCP }

@@ -1,0 +1,34 @@
+# 공격 생성기(demo/attack-runner)가 부르는 이름. 외부 노출(HTTPRoute) 없음, 받는 곳은 networkpolicy.yaml 이 attack-runner 로 제한한다.
+# 격리되면 n8n 이 파드 라벨을 모두 떼므로 격리 파드는 자동으로 빠진다.
+apiVersion: v1
+kind: Service
+metadata:
+  name: attack-lab-php
+  namespace: demo
+  labels: { app.kubernetes.io/name: attack-lab-php }
+spec:
+  selector: { app.kubernetes.io/name: attack-lab-php }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: attack-lab-java
+  namespace: demo
+  labels: { app.kubernetes.io/name: attack-lab-java }
+spec:
+  selector: { app.kubernetes.io/name: attack-lab-java }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: attack-lab-python
+  namespace: demo
+  labels: { app.kubernetes.io/name: attack-lab-python }
+spec:
+  selector: { app.kubernetes.io/name: attack-lab-python }
+  ports:
+    - { name: http, port: 8080, targetPort: http }

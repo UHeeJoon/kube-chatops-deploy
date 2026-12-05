@@ -1,4 +1,4 @@
-# 취약 앱은 들고 나는 통신을 모두 막는다 (규칙 없음 = 전부 거부). kubectl exec 로 파드 안 localhost 에서만 부른다.
+# 취약 앱은 들고 나는 통신을 모두 막는다 (규칙 없음 = 전부 거부). 파드 안 localhost(kubectl exec)와 아래 attack-runner 만 부를 수 있다.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -8,3 +8,21 @@ spec:
   podSelector:
     matchLabels: { kube-chatops/purpose: security-test }
   policyTypes: [Ingress, Egress]
+---
+# 공격 생성기(demo/attack-runner)만 웹 포트로 들어온다. 나가는 쪽은 그대로 모두 막혀 있다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: attack-lab-from-attack-runner
+  namespace: demo
+spec:
+  podSelector:
+    matchLabels: { kube-chatops/purpose: security-test }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: attack-runner }
+      ports:
+        - { port: 80, protocol: TCP }
+        - { port: 8080, protocol: TCP }

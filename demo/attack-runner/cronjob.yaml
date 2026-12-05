@@ -1,0 +1,104 @@
+# 공격 생성기: 3시간마다 attack-lab·게이트웨이·load-gen 을 공격해 탐지 → 알림 → 조사 → 격리가 매일 실제로 도는지 본다.
+# 설계: langGraph docs/runtime-anomaly-judgement-design.md 3-1. 스크립트는 configmap.yaml.
+# 실제 알림이 Slack 으로 가고 에이전트가 조사한다 (하루 $5 한도, 같은 알림 4시간 묶음). 시나리오마다 하루 한 번.
+# 멈추기: kubectl -n demo patch cronjob attack-runner -p '{"spec":{"suspend":true}}'
+# 한 시나리오만 지금 돌리기: kubectl -n demo create job --from=cronjob/attack-runner attack-now (차례는 시각으로 정해진다)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: attack-runner
+  namespace: demo
+  labels: { app.kubernetes.io/name: attack-runner, app.kubernetes.io/part-of: kube-chatops }
+spec:
+  schedule: "17 */3 * * *"
+  timeZone: Asia/Seoul
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1500 # 트래픽 급감 시나리오가 10분 기다린다
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          # runtime-guard 라벨은 붙이지 않는다: 공격하는 쪽이지 보호 대상이 아니다.
+          labels: { app.kubernetes.io/name: attack-runner, app.kubernetes.io/part-of: kube-chatops, kube-chatops/purpose: attacker }
+        spec:
+          serviceAccountName: attack-runner
+          restartPolicy: Never
+          securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+          containers:
+            - name: runner
+              image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+              command: [/usr/local/bin/python3, -u, /code/runner.py]
+              env:
+                - { name: ATTACK_SCENARIO, value: auto }       # auto = 시각으로 차례, 아니면 waf|webshell|tamper|rate|dropper|flow|privesc|traffic
+                - { name: KEEP_QUARANTINED_HOURS, value: "3" }  # 격리된 attack-lab 파드를 이만큼 둔 뒤 지운다
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 96Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - { name: code, mountPath: /code, readOnly: true }
+          volumes:
+            - name: code
+              configMap: { name: attack-runner }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: attack-runner
+  namespace: demo
+---
+# 격리된 attack-lab 파드 정리용. 스크립트가 원래 라벨이 kube-chatops/purpose=security-test 인 격리 파드만 고른다.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: attack-runner
+  namespace: demo
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: attack-runner
+  namespace: demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: attack-runner
+subjects:
+  - kind: ServiceAccount
+    name: attack-runner
+    namespace: demo
+---
+# 나가는 곳: attack-lab(80, 8080), load-gen 제어(9101), 공개 게이트웨이(→ WAF), kube-apiserver(격리 파드 정리). 받는 쪽 정책은 각 폴더에 있다.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: attack-runner
+  namespace: demo
+spec:
+  endpointSelector:
+    matchLabels: { app.kubernetes.io/name: attack-runner }
+  egress:
+    - toEndpoints:
+        - matchLabels: { kube-chatops/purpose: security-test }
+      toPorts: [{ ports: [{ port: "80", protocol: TCP }, { port: "8080", protocol: TCP }] }]
+    - toEndpoints:
+        - matchLabels: { app.kubernetes.io/name: load-gen }
+      toPorts: [{ ports: [{ port: "9101", protocol: TCP }] }]
+    - toEntities: [ingress]
+      toPorts: [{ ports: [{ port: "80", protocol: TCP }] }]
+    - toCIDR: [192.168.123.201/32] # public-gateway 주소 (클러스터 안에서만 닿는다)
+      toPorts: [{ ports: [{ port: "80", protocol: TCP }] }]
+    - toEntities: [kube-apiserver]
+      toPorts: [{ ports: [{ port: "443", protocol: TCP }, { port: "6443", protocol: TCP }] }]
