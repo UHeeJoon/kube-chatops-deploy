@@ -28,7 +28,7 @@ data:
       },
       "policy": {
         "repo": "UHeeJoon/homelab",
-        "file": "components/operators/tetragon-policies/learned-policies.yaml",
+        "file": "components/operators/tetragon-policies/learned-{name}.yaml",
         "pull_request": true
       }
     }

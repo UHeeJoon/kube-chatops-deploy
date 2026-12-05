@@ -21,7 +21,7 @@ spec:
         # 받는 토큰(Secret chat-gateway-kubescope)을 바꾸면 이 값을 올려 다시 띄운다 (토큰은 시작할 때 읽는다)
         kube-chatops/kubescope-hook-rev: "1"
         # 저장소 연결 목록(repos.yaml)이나 GitHub 인증을 바꾸면 이 값을 올려 다시 띄운다
-        kube-chatops/repos-rev: "2"
+        kube-chatops/repos-rev: "3"
     spec:
       automountServiceAccountToken: false
       securityContext:
