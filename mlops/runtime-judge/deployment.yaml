@@ -27,6 +27,7 @@ spec:
           env:
             - { name: LOKI_URL, value: "http://loki.monitoring.svc:3100" }
             - { name: EVERY_SECONDS, value: "60" }
+            - { name: NORMAL_FILE, value: /etc/runtime-judge/normal.yaml } # normal.yaml (정상으로 표시)
           ports:
             - { name: http, containerPort: 8080 }
           readinessProbe:
@@ -45,9 +46,12 @@ spec:
             capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
+            - { name: normal, mountPath: /etc/runtime-judge, readOnly: true }
       volumes:
         - name: tmp
           emptyDir: { sizeLimit: 16Mi }
+        - name: normal
+          configMap: { name: runtime-judge-normal }
 ---
 apiVersion: v1
 kind: Service
