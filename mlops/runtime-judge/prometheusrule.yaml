@@ -1,0 +1,45 @@
+# 런타임 이상 판단 알림. runtime_session_risk 의 session_namespace·session_pod 를 namespace·pod 로 옮겨,
+# 그 네임스페이스의 AlertmanagerConfig 가 받게 한다 (지금은 demo 의 kube-chatops → n8n → 에이전트 조사).
+# 이유(신호 이름)는 reasons 레이블에, 명령과 자세한 이유는 runtime-judge 의 /sessions 와 로그에 있다.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: runtime-judge
+  namespace: mlops
+  labels: { release: kube-prometheus, app.kubernetes.io/part-of: kube-chatops }
+spec:
+  groups:
+    - name: runtime-judge
+      rules:
+        - alert: RuntimeSessionAnomalous
+          expr: |
+            label_replace(label_replace(
+              max by (session_namespace, workload, session_pod, entry, reasons, security_test) (runtime_session_risk{level="anomalous"}) > 0,
+              "namespace", "$1", "session_namespace", "(.*)"), "pod", "$1", "session_pod", "(.*)")
+          labels: { severity: warning, category: security, kube_chatops: "true" }
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} 안의 세션이 평소와 다릅니다 (점수 {{ $value }})"
+            description: "진입: {{ $labels.entry }} (exec = 밖에서 들어온 셸, rce = 웹 서버가 띄운 셸). 신호: {{ $labels.reasons }}. 일부러 공격받는 워크로드: {{ $labels.security_test }}. 명령과 이유는 runtime-judge /sessions 와 KubeScope 보안 사건 경과에 있습니다."
+        - alert: RuntimeSessionCritical
+          expr: |
+            label_replace(label_replace(
+              max by (session_namespace, workload, session_pod, entry, reasons, security_test) (runtime_session_risk{level="critical"}) > 0,
+              "namespace", "$1", "session_namespace", "(.*)"), "pod", "$1", "session_pod", "(.*)")
+          labels: { severity: critical, category: security, kube_chatops: "true" }
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} 안의 세션이 위험합니다 (점수 {{ $value }})"
+            description: "진입: {{ $labels.entry }}. 신호: {{ $labels.reasons }}. 일부러 공격받는 워크로드: {{ $labels.security_test }}. 격리, 보호 라벨 올리기, 차단 정책 제안을 검토합니다."
+        - alert: RuntimeJudgeStale
+          expr: time() - max(runtime_judge_last_success_timestamp) > 600
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "런타임 이상 판단이 10분 넘게 Tetragon 기록을 읽지 못했습니다"
+            description: "runtime-judge 로그의 step=error 를 봅니다 (Loki 연결, 통신 정책)."
+        - alert: RuntimeJudgeAbsent
+          expr: absent(up{job="runtime-judge", namespace="mlops"} == 1)
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "런타임 이상 판단(runtime-judge)의 지표가 없습니다"
+            description: "파드가 떠 있는지, ServiceMonitor 가 수집하는지 봅니다."
