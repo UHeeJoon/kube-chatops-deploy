@@ -66,7 +66,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: [pods]
-    verbs: [get, list, delete]
+    verbs: [get, list, patch, delete]  # patch: 지우기 직전에 지운 쪽 이름(…/deleted-by)을 남긴다
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

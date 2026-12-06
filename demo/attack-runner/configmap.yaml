@@ -160,6 +160,14 @@ data:
             if orig.get("kube-chatops/purpose") != "security-test" or now - at < KEEP:
                 continue
             name = p["metadata"]["name"]
+            # 지우기는 기록(managedFields)에 남지 않으므로, 누가 왜 지우는지 어노테이션으로 먼저 남긴다 (KubeScope 가 '격리 후 지워짐 · attack-runner' 로 보인다)
+            by = json.dumps({"metadata": {"annotations": {"security.kube-chatops/deleted-by": f"attack-runner (시험 파드, 격리 {KEEP.total_seconds() / 3600:g}시간 뒤 자동 삭제)"}}}).encode()
+            m = urllib.request.Request(f"{api}/{name}", data=by, headers=hdr | {"Content-Type": "application/merge-patch+json"}, method="PATCH")
+            try:
+                with urllib.request.urlopen(m, context=ctx, timeout=10):
+                    pass
+            except urllib.error.HTTPError as e:
+                log(step="cleanup", pod=name, note=f"이름 남기기 실패 {e.code}, 그래도 지운다")
             d = urllib.request.Request(f"{api}/{name}", headers=hdr, method="DELETE")
             with urllib.request.urlopen(d, context=ctx, timeout=10):
                 pass
