@@ -19,6 +19,9 @@ data:
     GATEWAY, HOST = "http://192.168.123.201", "demo.ascode.click"  # public-gateway → WAF → demo-app
     LOADGEN = "http://load-gen.demo.svc:9101"
     KEEP = timedelta(hours=float(os.getenv("KEEP_QUARANTINED_HOURS", "3")))
+    # 실행 주기(3시간)와 KEEP 이 같고 격리는 실행 몇 분 뒤에 일어나, 그대로면 지난 실행의 파드가 몇십 초 모자라 한 번 더(6시간) 남는다.
+    # 실행 시각이 몇 분 흔들려도 지난 실행의 파드는 이번에 지우도록 여유를 둔다.
+    GRACE = timedelta(minutes=10)
 
 
     def log(**kv):
@@ -157,7 +160,7 @@ data:
                 at = datetime.fromisoformat(ann["security.kube-chatops/quarantined-at"].replace("Z", "+00:00"))
             except (KeyError, ValueError):
                 continue
-            if orig.get("kube-chatops/purpose") != "security-test" or now - at < KEEP:
+            if orig.get("kube-chatops/purpose") != "security-test" or now - at < KEEP - GRACE:
                 continue
             name = p["metadata"]["name"]
             # 지우기는 기록(managedFields)에 남지 않으므로, 누가 왜 지우는지 어노테이션으로 먼저 남긴다 (KubeScope 가 '격리 후 지워짐 · attack-runner' 로 보인다)
