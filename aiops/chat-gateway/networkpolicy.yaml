@@ -1,5 +1,5 @@
 # chat-gateway
-# 들어옴: n8n 만 (8080 내부 API). 스크레이프는 기준선이 허용.
+# 들어옴: n8n (8080 내부 API), monitoring 의 Alertmanager (8080 /alerts/platform, 플랫폼 알림). 스크레이프는 기준선이 허용.
 # 나감: n8n webhook(5678), KubeScope 받는 주소(kubescope/backend 8080, 채널로 함께 보내기), Slack·GitHub API(443, 아래 Cilium FQDN 정책). 그 외 차단.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -12,6 +12,11 @@ spec:
     - from:
         - podSelector:
             matchLabels: { app.kubernetes.io/name: n8n }
+        # 플랫폼 알림 webhook. 전용 토큰(ALERTMANAGER_TOKEN)을 넣기 전까지는 이 규칙이 보내는 쪽을 Alertmanager 로 한정한다
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: alertmanager }
       ports:
         - { port: 8080, protocol: TCP }
   egress:
