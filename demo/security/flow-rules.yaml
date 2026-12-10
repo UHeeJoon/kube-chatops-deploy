@@ -30,6 +30,9 @@ spec:
             ) > 3
           labels: { severity: warning, kube_chatops: "true", category: security }
           annotations:
+            title: 'demo {{ or $labels.source_workload "(라벨 없음, 격리된 파드일 수 있음)" }} 가 허용되지 않은 곳({{ with $labels.destination_namespace }}{{ . }}/{{ end }}{{ or $labels.destination_workload "외부 또는 다른 노드 파드" }})으로 연결하려다 5분 {{ $value | printf "%.0f" }}번 막힘'
+            impact: '연결은 막혔습니다. 파드가 평소 쓰지 않는 곳에 접속하려 했습니다 (침입 뒤 둘러보기일 수 있음).'
+            action: '조사 결과에서 연결하려던 이유 확인. 정상 기능이면 통신 정책에 추가'
             summary: 'demo {{ or $labels.source_workload "(라벨 없음, 격리된 파드일 수 있음)" }} 가 정책에 없는 곳({{ with $labels.destination_namespace }}{{ . }}/{{ end }}{{ or $labels.destination_workload "외부 또는 다른 노드 파드" }})으로 나가려다 5분 {{ $value | printf "%.0f" }}번 막힘'
             description: '횡이동·외부 연결 시도 의심. 목적지 IP·포트: sum by (destination, port, verdict) (increase(hubble_flows_to_world_total{source="demo"}[15m])). 그 워크로드의 Tetragon 이벤트(loki security_events)도 같이 본다.'
         - alert: DemoPortScan
@@ -44,6 +47,9 @@ spec:
             ) > 20
           labels: { severity: critical, kube_chatops: "true", category: security }
           annotations:
+            title: 'demo {{ or $labels.source_workload "(라벨 없음, 격리된 파드일 수 있음)" }} 가 5분에 {{ $value | printf "%.0f" }}번 여러 곳으로 연결하려다 막힘 (포트 스캔 의심)'
+            impact: '연결은 막혔습니다. 다른 서비스를 찾으려고 훑어보는 행동입니다.'
+            action: '조사 결과 확인. 보안 시험용 파드가 아니면 격리 검토'
             summary: 'demo {{ or $labels.source_workload "(라벨 없음, 격리된 파드일 수 있음)" }} 가 5분에 {{ $value | printf "%.0f" }}번 정책에 막힘 (포트 스캔·대량 횡이동 의심)'
             description: '평소 demo 의 정책 차단은 0 이다. 목적지가 비어 있으면 외부이거나 다른 노드의 파드다 (Hubble 은 다른 노드 파드의 워크로드 이름을 모름). 막힌 곳: sum by (destination_namespace, destination_workload) (increase(hubble_drop_total{source_namespace="demo"}[15m])), 통과한 포트: hubble_port_distribution_total.'
         - alert: DemoUnexpectedEgress
@@ -58,5 +64,8 @@ spec:
             ) > 0
           labels: { severity: critical, kube_chatops: "true", category: security }
           annotations:
+            title: 'demo 에서 허용 목록에 없는 외부 주소({{ $labels.destination }}:{{ $labels.port }})로 연결이 나감'
+            impact: '통신 정책에 구멍이 있어 밖으로 나가는 연결이 막히지 않았습니다.'
+            action: '조사 결과 확인 뒤 통신 정책 보완'
             summary: 'demo 에서 클러스터 밖 {{ $labels.destination }}:{{ $labels.port }} 로 연결이 나감 (정책 구멍)'
             description: 'demo 송신 정책은 클러스터 밖을 막아야 한다. 어느 정책이 허용했는지 확인하고, 그 파드의 Tetragon 이벤트(loki security_events)를 본다.'

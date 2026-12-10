@@ -24,6 +24,9 @@ spec:
             ) > 5
           labels: { severity: warning, kube_chatops: "true", category: security }
           annotations:
+            title: '웹 방화벽이 5분 동안 공격 요청 {{ $value | printf "%.0f" }}건을 막음'
+            impact: '막힌 요청은 서비스에 닿지 않았습니다.'
+            action: '조사 결과에서 출처 IP와 공격 종류 확인. 계속되면 출처 차단 검토'
             summary: 'demo 웹 방화벽이 5분 동안 {{ $value | printf "%.0f" }}건을 막음'
             description: 'Coraza(OWASP CRS) 가 SQLi·경로 조작·명령 주입·스캐너 같은 요청을 403 으로 막았다. 출발 IP 와 규칙은 Loki {namespace="demo", container="waf"} |= "WAF rule violation" 에서 본다.'
         - alert: DemoRateLimited
@@ -36,6 +39,9 @@ spec:
             ) > 50
           labels: { severity: warning, kube_chatops: "true", category: security }
           annotations:
+            title: '웹 방화벽이 요청이 너무 많은 출처의 요청 {{ $value | printf "%.0f" }}건을 거절함 (5분)'
+            impact: '그 출처의 요청 일부가 실패합니다 (429).'
+            action: '출처가 부하 시험(load-gen)이면 할 일 없음. 아니면 조사 결과에서 출처 확인'
             summary: 'demo 웹 방화벽이 요청 수 제한으로 5분 동안 {{ $value | printf "%.0f" }}건을 거절함'
             description: '한 IP 가 10초에 100건을 넘겼다. 대량 요청이면 Cloudflare 쪽 차단이 더 싸다 (클러스터까지 오지 않음).'
         - alert: DemoWafDown
@@ -43,4 +49,7 @@ spec:
           for: 3m
           labels: { severity: critical, kube_chatops: "true" }
           annotations:
+            title: 'demo 웹 방화벽이 모두 내려감'
+            impact: '공개 주소와 load-gen 요청이 끊깁니다.'
+            action: 'KubeScope 에서 waf 파드 상태와 이벤트 확인'
             summary: 'demo 웹 방화벽 파드가 모두 내려감 (공개 주소와 load-gen 요청이 끊긴다)'

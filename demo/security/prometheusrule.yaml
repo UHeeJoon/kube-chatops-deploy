@@ -22,6 +22,9 @@ spec:
             )
           labels: { severity: critical, kube_chatops: "true", category: security }
           annotations:
+            title: '{{ reReplaceAll "-[a-z0-9]+-[a-z0-9]+$" "" $labels.pod }} 파드({{ reReplaceAll ".*-" "" $labels.pod }})의 웹 서버가 셸을 띄우려다 막힘 (5분 {{ $value | printf "%.0f" }}회)'
+            impact: '셸은 실행되지 않았습니다. 누군가 웹 요청으로 서버에서 명령을 실행하려 한 것입니다 (웹셸 공격).'
+            action: '같은 시도가 반복되면 자동으로 격리됩니다. 조사 결과에서 요청 출처 확인'
             summary: '{{ $labels.pod }} 에서 웹 서버({{ reReplaceAll ".*/" "" $labels.binary }})가 셸 실행을 시도해 차단했습니다 (5분간 약 {{ $value | printf "%.0f" }}회)'
             action_taken: "Tetragon Sigkill: 셸을 띄우려던 자식 프로세스만 종료, 웹 서버는 유지"
         - alert: DemoWebshellRepeated
@@ -36,6 +39,9 @@ spec:
             ) >= 2.5
           labels: { severity: critical, kube_chatops: "true", category: security, auto_action: quarantine }
           annotations:
+            title: '{{ reReplaceAll "-[a-z0-9]+-[a-z0-9]+$" "" $labels.pod }} 파드({{ reReplaceAll ".*-" "" $labels.pod }})에서 셸 실행 시도가 반복돼 격리 (5분 {{ $value | printf "%.0f" }}회)'
+            impact: '격리한 파드는 서비스에서 빠지고 새 파드가 대신 뜹니다. 격리한 파드는 증거로 남겨 둡니다.'
+            action: '조사 결과를 확인한 뒤 결과 글의 [격리 파드 지우기]'
             summary: '{{ $labels.pod }} 에서 셸 실행 시도가 반복돼(5분간 약 {{ $value | printf "%.0f" }}회) 파드를 격리합니다'
             action_taken: "n8n: 파드 라벨 제거(서비스 제외, 새 파드로 교체) + 격리 라벨(네트워크 전부 차단), 파드는 증거로 보존"
         - alert: DemoFileTamperBlocked
@@ -49,6 +55,9 @@ spec:
             )
           labels: { severity: critical, kube_chatops: "true", category: security }
           annotations:
+            title: '{{ reReplaceAll "-[a-z0-9]+-[a-z0-9]+$" "" $labels.pod }} 파드({{ reReplaceAll ".*-" "" $labels.pod }})의 웹 서버가 웹 페이지·시스템 파일을 바꾸려다 막힘 (5분 {{ $value | printf "%.0f" }}회)'
+            impact: '파일은 바뀌지 않았습니다. 사이트 변조 시도입니다.'
+            action: '조사 결과에서 요청 출처 확인. 계속되면 출처 차단 검토'
             summary: '{{ $labels.pod }} 에서 웹 서버({{ reReplaceAll ".*/" "" $labels.binary }})가 웹 루트·시스템 경로에 쓰려다 거부됨 (5분간 약 {{ $value | printf "%.0f" }}회)'
             action_taken: "Tetragon Override: 그 쓰기만 EPERM 으로 실패, 웹 서버는 유지"
         - alert: DemoCompromiseBlocked
@@ -62,5 +71,8 @@ spec:
             )
           labels: { severity: critical, kube_chatops: "true", category: security, auto_action: quarantine }
           annotations:
+            title: '{{ reReplaceAll "-[a-z0-9]+-[a-z0-9]+$" "" $labels.pod }} 파드({{ reReplaceAll ".*-" "" $labels.pod }})에서 {{ if match "dropper" $labels.policy }}올린 파일 실행{{ else }}권한 상승{{ end }}을 막고 격리'
+            impact: '실행은 막혔고 파드는 격리했습니다. 새 파드가 대신 뜹니다.'
+            action: '조사 결과를 확인한 뒤 결과 글의 [격리 파드 지우기]'
             summary: '{{ $labels.pod }} 에서 {{ $labels.policy }} 규칙에 걸린 실행({{ reReplaceAll ".*/" "" $labels.binary }})을 막고 파드를 격리합니다'
             action_taken: "Tetragon Sigkill(그 프로세스 종료) + n8n 격리(라벨 제거, 네트워크 전부 차단, 파드 보존)"
