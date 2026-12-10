@@ -26,7 +26,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: app
-          image: ghcr.io/uheejoon/kube-chatops/mcp-runbook@sha256:1b28f069eb5a7e891ee9366e4ad6c96896c1fad8a76ec01794ceafd3498a0cf6
+          image: ghcr.io/uheejoon/kube-chatops/mcp-runbook@sha256:67bb2657368e3ef0caeb4a5a0843fcd5907915e36765042f54325da852739a2c
           ports:
             - { name: http, containerPort: 8080 }
             - { name: metrics, containerPort: 9090 }
