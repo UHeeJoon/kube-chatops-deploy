@@ -19,6 +19,9 @@ spec:
           for: 2m
           labels: { severity: warning, kube_chatops: "true" }
           annotations:
+            title: 'demo-app 요청의 {{ $value | humanizePercentage }} 가 실패 (기준 5%)'
+            impact: '사용자 요청 일부가 오류로 끝납니다.'
+            action: '조사 결과의 원인을 보고, 제안된 조치(재시작·되돌리기)를 승인할지 정하기'
             summary: "demo-app 5xx 비율이 5%를 넘었습니다 (현재 {{ $value | humanizePercentage }})"
         - alert: DemoHighLatency
           expr: |
@@ -26,6 +29,9 @@ spec:
           for: 3m
           labels: { severity: warning, kube_chatops: "true" }
           annotations:
+            title: 'demo-app 응답이 느림: 느린 쪽 5% 가 {{ $value | humanizeDuration }} (기준 0.5초)'
+            impact: '사용자가 느린 응답을 받습니다.'
+            action: '조사 결과의 원인을 보고, 제안된 조치(재시작·되돌리기·늘리기)를 승인할지 정하기'
             summary: "demo-app p95 응답 시간이 500ms 를 넘었습니다 (현재 {{ $value | humanizeDuration }})"
         - alert: DemoMemoryNearLimit
           # kubelet 메트릭이 두 Service 로 중복 수집되고 있어 max by (pod) 로 하나만 본다
@@ -35,6 +41,9 @@ spec:
           for: 2m
           labels: { severity: warning, kube_chatops: "true" }
           annotations:
+            title: '{{ $labels.pod }} 메모리가 한도의 {{ $value | humanizePercentage }} (기준 80%)'
+            impact: '한도를 넘으면 파드가 강제 종료되고 다시 뜹니다. 그동안 요청 일부가 실패합니다.'
+            action: '조사 결과를 보고 [재시작] 승인 여부 정하기 (누수면 재시작은 임시 조치)'
             summary: "{{ $labels.pod }} 메모리가 limit 의 80%를 넘었습니다 ({{ $value | humanizePercentage }})"
         # 이상 탐지 모델의 판정을 알림으로 (11-28). 모델은 지연·오류에서는 위 규칙보다 빠르지 않지만(0~1분),
         # 메모리가 천천히 차오르는 누수는 한도 80% 알림보다 4~22분 먼저 잡았다 (증가 속도 특성).
@@ -46,6 +55,9 @@ spec:
           for: 5m
           labels: { severity: warning, kube_chatops: "true", namespace: demo }
           annotations:
+            title: 'demo-app 메모리가 평소보다 빠르게 늘고 있음 (누수 의심, 아직 한도 80% 전)'
+            impact: '이대로 늘면 한도에 닿아 파드가 강제 종료됩니다.'
+            action: '조사 결과를 보고 [재시작] 승인 여부 정하기 (재시작은 임시 조치, 원인은 코드)'
             summary: "demo-app 메모리가 평소보다 빠르게 늘고 있습니다 (증가 속도 z = {{ $value | printf \"%.1f\" }}). 아직 한도 80% 전입니다"
         # 모델은 이상이라는데 demo 의 다른 알림이 하나도 없을 때. 임계값 규칙이 모르는 종류의 문제를 조사로 넘긴다.
         # v8 이후 이런 판정은 0건이었다 (약 30시간). 소음이 생기면 for 를 늘린다.
@@ -58,6 +70,9 @@ spec:
           for: 5m
           labels: { severity: warning, kube_chatops: "true", namespace: demo }
           annotations:
+            title: '이상 탐지 모델만 5분 넘게 이상이라고 판정 (오류·지연·메모리 알림은 없음)'
+            impact: '알려진 증상은 아직 없습니다. 모델이 다른 변화를 보고 있거나 헛알림입니다.'
+            action: '조사 결과에서 모델이 무엇을 보고 있는지 확인. 헛알림이면 할 일 없음'
             summary: "이상 탐지 모델이 5분 넘게 이상으로 판정하는데 해당하는 알림이 없습니다"
             description: "어느 지표가 벗어났는지는 detect_anomalies 의 main_signal 과 z 로 확인합니다."
         # 파드 하나만 이상. 모델 입력이 서비스 합계라 파드 둘 중 하나의 문제는 절반으로 보인다.
@@ -68,11 +83,15 @@ spec:
         # 시계열이 바뀌어 for 5분이 매번 처음부터 다시 세어졌다 (11-28 검토). 어느 특성인지는 조사가 detect_anomalies 로 본다.
         - alert: DemoSinglePodAnomaly
           expr: |
-            max by (pod) (abs(anomaly_model_pod_z)) > 0
+            # 지표의 pod 라벨은 수집 대상(mcp-anomaly)의 파드로 덮이고, 판정한 demo 파드는 exported_pod 에 있다 (12-10: 알림이 mcp-anomaly 파드를 가리킴).
+            label_replace(max by (exported_pod) (abs(anomaly_model_pod_z)), "pod", "$1", "exported_pod", "(.+)") > 0
               unless on() (count(ALERTS{namespace="demo", alertname=~"DemoHighLatency|DemoHighErrorRate|DemoMemoryNearLimit|DemoMemoryLeakSuspected"}) > 0)
           for: 5m
           labels: { severity: warning, kube_chatops: "true", namespace: demo }
           annotations:
+            title: '{{ reReplaceAll "-[a-z0-9]+-[a-z0-9]+$" "" $labels.pod }} 파드 하나({{ reReplaceAll ".*-" "" $labels.pod }})만 다른 파드와 다르게 움직임'
+            impact: '서비스 전체 지표는 정상 범위입니다. 이 파드 하나에서만 오류·응답 시간·메모리가 평소와 다릅니다.'
+            action: '조사 결과에서 그 파드만 다른 이유 확인. 장애가 아니면 할 일 없음'
             summary: '{{ $labels.pod }} 만 이상으로 판정됩니다 (z = {{ $value | printf "%.1f" }})'
             description: "서비스 합계로는 알림 기준에 닿지 않지만 이 파드의 값이 평소에서 벗어나 있습니다. detect_anomalies 의 pods 와 이 파드의 로그·상태를 확인합니다."
         # 격리된 파드는 뺀다: 보안 알림이 이미 같은 사건을 다루고, 격리 뒤의 재시작은 새 장애가 아니다 (12-04 중복 알림).
@@ -84,4 +103,7 @@ spec:
               unless on(namespace, pod) kube_pod_owner{namespace="demo", owner_kind=""}
           labels: { severity: warning, kube_chatops: "true" }
           annotations:
+            title: '{{ $labels.pod }} 가 최근 10분 안에 재시작함'
+            impact: '재시작하는 동안 그 파드가 받던 요청이 실패할 수 있습니다.'
+            action: '조사 결과에서 재시작 이유(메모리 초과, 오류로 종료) 확인'
             summary: "{{ $labels.pod }} 가 최근 10분 안에 재시작했습니다"

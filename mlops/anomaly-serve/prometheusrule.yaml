@@ -45,5 +45,8 @@ spec:
           # 자동으로 재학습을 제출하지 않는다: 실행은 사람이 승인한다는 원칙을 재학습에도 그대로 둔다.
           labels: { severity: warning, namespace: demo, kube_chatops: "true" }
           annotations:
+            title: '이상 탐지 모델이 아는 평소 {{ if eq $labels.feature "rps" }}요청 수{{ else if eq $labels.feature "p95_log_ms" }}응답 시간{{ else if eq $labels.feature "error_ratio" }}실패 비율{{ else if eq $labels.feature "mem_growth" }}메모리 증가 속도{{ else }}{{ $labels.feature }}{{ end }}가 6시간 넘게 지금과 다름'
+            impact: '장애는 아닙니다. 그대로 두면 모델이 작은 변화에도 헛알림을 내거나 반대로 무뎌집니다.'
+            action: '바뀐 지 하루가 지났으면 재학습, 아니면 하루 뒤 재학습'
             summary: '이상 탐지 모델의 평소 기준이 지금과 다름 ({{ $labels.feature }} 의 6시간 중앙값 z = {{ $value | printf "%.1f" }})'
             description: '{{ $labels.feature }} 가 6시간 넘게 학습 때의 평소 값에서 벗어나 있다. 장애가 아니라 평소 수준이 바뀐 것이면(배포, 트래픽 변화) 바뀐 뒤 하루 이상 지나 재학습한다 (그 전에는 새 수준이 학습 데이터에 거의 없어 결과가 같다).'
