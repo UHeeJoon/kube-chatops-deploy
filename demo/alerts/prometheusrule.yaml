@@ -55,7 +55,7 @@ spec:
           for: 5m
           labels: { severity: warning, kube_chatops: "true", namespace: demo }
           annotations:
-            title: 'demo-app 메모리가 평소보다 빠르게 늘고 있음 (누수 의심, 아직 한도 80% 전)'
+            title: 'demo-app 메모리가 빠르게 늘고 있음{{ with query "max(max by (pod) (deriv(container_memory_working_set_bytes{namespace=\"demo\",container=\"app\"}[5m])) * 60 / max by (pod) (kube_pod_container_resource_limits{namespace=\"demo\",container=\"app\",resource=\"memory\"}))" }}{{ with . | first }}: 분당 +{{ value . | humanizePercentage }}{{ end }}{{ end }} (평소 분당 0.3% 이하){{ with query "max(max by (pod) (container_memory_working_set_bytes{namespace=\"demo\",container=\"app\"}) / max by (pod) (kube_pod_container_resource_limits{namespace=\"demo\",container=\"app\",resource=\"memory\"}))" }}{{ with . | first }}, 지금 한도의 {{ value . | humanizePercentage }}{{ end }}{{ end }}'
             impact: '이대로 늘면 한도에 닿아 파드가 강제 종료됩니다.'
             action: '조사 결과를 보고 [재시작] 승인 여부 정하기 (재시작은 임시 조치, 원인은 코드)'
             summary: "demo-app 메모리가 평소보다 빠르게 늘고 있습니다 (증가 속도 z = {{ $value | printf \"%.1f\" }}). 아직 한도 80% 전입니다"
@@ -89,10 +89,10 @@ spec:
           for: 5m
           labels: { severity: warning, kube_chatops: "true", namespace: demo }
           annotations:
-            title: '{{ reReplaceAll "-[a-z0-9]+-[a-z0-9]+$" "" $labels.pod }} 파드 하나({{ reReplaceAll ".*-" "" $labels.pod }})만 다른 파드와 다르게 움직임'
+            title: '{{ reReplaceAll "-[a-z0-9]+-[a-z0-9]+$" "" $labels.pod }} 파드 하나({{ reReplaceAll ".*-" "" $labels.pod }})만 다름{{ with printf "anomaly_model_pod_value{exported_pod=%q,kind=\"this\"}" $labels.pod | query }}{{ with . | first }} · {{ label "name" . }} {{ value . | printf "%.1f" }}{{ label "unit" . }}{{ end }}{{ end }}{{ with printf "anomaly_model_pod_value{exported_pod=%q,kind=\"others\"}" $labels.pod | query }}{{ with . | first }} (다른 파드 {{ value . | printf "%.1f" }}{{ label "unit" . }}){{ end }}{{ end }}'
             impact: '서비스 전체 지표는 정상 범위입니다. 이 파드 하나에서만 오류·응답 시간·메모리가 평소와 다릅니다.'
             action: '조사 결과에서 그 파드만 다른 이유 확인. 장애가 아니면 할 일 없음'
-            summary: '{{ $labels.pod }} 만 이상으로 판정됩니다 (z = {{ $value | printf "%.1f" }})'
+            summary: '{{ $labels.pod }} 하나만 다른 파드와 다르게 움직입니다'
             description: "서비스 합계로는 알림 기준에 닿지 않지만 이 파드의 값이 평소에서 벗어나 있습니다. detect_anomalies 의 pods 와 이 파드의 로그·상태를 확인합니다."
         # 격리된 파드는 뺀다: 보안 알림이 이미 같은 사건을 다루고, 격리 뒤의 재시작은 새 장애가 아니다 (12-04 중복 알림).
         # 격리는 원래 라벨을 떼어 ReplicaSet 이 파드를 놓으므로 소유자가 빈다. kube-state-metrics 가 kube_pod_labels 를
