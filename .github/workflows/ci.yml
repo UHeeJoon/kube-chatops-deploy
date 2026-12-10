@@ -62,6 +62,17 @@ jobs:
               echo "::error file=$f::Role 에 권한 관련 리소스나 escalate·bind·impersonate·* 를 줄 수 없다"; fail=1; fi
           done < <(find aiops mcp demo mlops -name '*.yaml' -print0)
           exit $fail
+      - name: 알림 규칙 칸
+        # Slack 플랫폼 알림(chat-gateway /alerts/platform)은 어노테이션 title(무슨 일)·action(할 일)으로 글을 쓴다.
+        # warning·critical 이면서 조사로 가지 않는(kube_chatops 가 아닌) 규칙은 둘 다 있어야 한다. impact 는 권장.
+        run: |
+          fail=0
+          while IFS= read -r -d '' f; do
+            while IFS= read -r name; do
+              [ -n "$name" ] && { echo "::error file=$f::$name 에 annotations.title·action 이 없다 (알림 글의 머리와 할 일)"; fail=1; }
+            done < <(yq ea -N 'select(.kind == "PrometheusRule") | .spec.groups[].rules[] | select(.alert and ((.labels.severity // "") | test("^(warning|critical)$")) and (.labels.kube_chatops // "") != "true" and ((.annotations.title // "") == "" or (.annotations.action // "") == "")) | .alert' "$f")
+          done < <(find aiops mcp demo mlops -name '*.yaml' -print0)
+          exit $fail
       - name: 자체 이미지 digest 고정
         run: |
           bad=$(grep -rhoE "${OWN_IMAGE}[^\"' ]+" aiops mcp demo mlops --include='*.yaml' | grep -v '@sha256:' || true)

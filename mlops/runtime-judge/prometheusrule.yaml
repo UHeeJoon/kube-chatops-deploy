@@ -34,6 +34,9 @@ spec:
           for: 5m
           labels: { severity: warning }
           annotations:
+            title: '런타임 이상 판단이 10분 넘게 Tetragon 기록을 읽지 못함'
+            impact: '파드 안의 수상한 실행을 판정하지 못합니다 (차단 정책은 그대로 동작).'
+            action: 'runtime-judge 로그의 step=error 확인 (Loki 연결, 통신 정책)'
             summary: "런타임 이상 판단이 10분 넘게 Tetragon 기록을 읽지 못했습니다"
             description: "runtime-judge 로그의 step=error 를 봅니다 (Loki 연결, 통신 정책)."
         - alert: RuntimeJudgeAbsent
@@ -41,5 +44,8 @@ spec:
           for: 10m
           labels: { severity: warning }
           annotations:
+            title: '런타임 이상 판단(runtime-judge)이 보이지 않음'
+            impact: '파드 안의 수상한 실행을 판정하지 못합니다 (차단 정책은 그대로 동작).'
+            action: 'KubeScope 에서 runtime-judge 파드가 떠 있는지 확인'
             summary: "런타임 이상 판단(runtime-judge)의 지표가 없습니다"
             description: "파드가 떠 있는지, ServiceMonitor 가 수집하는지 봅니다."

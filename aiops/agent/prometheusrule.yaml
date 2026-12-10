@@ -17,6 +17,9 @@ spec:
           for: 3m
           labels: { severity: critical }
           annotations:
+            title: '{{ $labels.job }} 가 멈춤 (3분째 지표 없음)'
+            impact: 'agent·n8n·chat-gateway 면 장애 알림과 조사가 Slack 에 오지 않습니다. MCP 서버면 그 도구 없이 조사합니다.'
+            action: 'KubeScope 에서 {{ $labels.namespace }} 의 파드 상태와 재시작 이유를 확인'
             summary: '{{ $labels.job }} 가 3분째 지표를 내지 않음'
             description: '조사 파이프라인의 한 부분이 멈췄다. agent·n8n·chat-gateway 가 멈추면 장애 알림이 Slack 에 오지 않고, MCP 서버가 멈추면 그 도구 없이 조사한다. kubectl -n {{ $labels.namespace }} get pod 로 상태를 본다.'
         # 파드가 아예 없으면 up 시계열도 없어 위 규칙이 걸리지 않는다
@@ -28,6 +31,9 @@ spec:
           for: 5m
           labels: { severity: critical }
           annotations:
+            title: '{{ $labels.job }} 가 보이지 않음 (파드가 없거나 수집에서 빠짐)'
+            impact: '장애 알림이 Slack 에 오지 않는 상태일 수 있습니다.'
+            action: 'KubeScope 에서 aiops 의 Deployment 가 있는지, 파드가 떠 있는지 확인'
             summary: '{{ $labels.job }} 의 지표가 없음 (파드가 없거나 수집 대상에서 빠짐)'
             description: '장애 알림이 Slack 에 오지 않는 상태일 수 있다. kubectl -n aiops get deploy 로 확인한다.'
         - alert: AiopsBudgetNearLimit
@@ -35,12 +41,18 @@ spec:
           for: 5m
           labels: { severity: warning }
           annotations:
+            title: '오늘 LLM 예산의 {{ $value | humanizePercentage }} 를 썼습니다'
+            impact: '다 쓰면 자정까지 AI 조사가 멈추고 ''예산 소진'' 답만 나갑니다.'
+            action: '같은 알림이 반복해서 조사를 일으키는지 LLM 비용 대시보드에서 확인'
             summary: '오늘 LLM 예산의 {{ $value | humanizePercentage }} 사용'
             description: '예산을 다 쓰면 자정(Asia/Seoul)까지 조사가 "예산 소진" 답만 낸다. 같은 알림이 반복해서 조사를 일으키고 있는지 LLM 비용 대시보드에서 본다.'
         - alert: AiopsInvestigationFailing
           expr: sum(increase(agent_requests_total{api=~"investigate|jobs", status=~"5..|429"}[30m])) >= 2
           labels: { severity: warning }
           annotations:
+            title: '최근 30분 조사 {{ $value | printf "%.0f" }}건이 실패함'
+            impact: '장애 알림에 조사 결과가 달리지 않습니다.'
+            action: 'agent 로그에서 원인 확인 (429 는 예산 소진, 5xx 는 LLM API·DB 오류)'
             summary: '최근 30분 조사 {{ $value | printf "%.0f" }}건이 실패하거나 예산으로 거절됨'
             description: '에이전트 로그(kubectl -n aiops logs deploy/agent)에서 원인을 본다. 429 는 예산 소진, 5xx 는 LLM API·DB·코드 오류다.'
         # 작업 대기열 (11-29): 접수와 처리를 나눈 뒤에는 "받았는데 처리되지 않는" 상태가 생길 수 있다
@@ -49,6 +61,9 @@ spec:
           for: 2m
           labels: { severity: warning }
           annotations:
+            title: '조사가 {{ $value | humanizeDuration }} 째 줄 서 있음'
+            impact: '새 장애의 조사 결과가 늦게 옵니다.'
+            action: '앞의 조사가 오래 걸리는지, agent 워커가 멈췄는지 agent 로그로 확인'
             summary: '조사 작업이 {{ $value | humanizeDuration }} 째 대기 중'
             description: '워커가 작업을 꺼내지 못하고 있다. 앞의 조사가 오래 걸리거나(동시 2건) 워커가 멈췄다. 에이전트 로그와 agent_jobs 지표(queued, running)를 본다.'
         - alert: AiopsJobResultUndelivered
@@ -56,29 +71,44 @@ spec:
           for: 5m
           labels: { severity: warning }
           annotations:
+            title: '끝난 조사 {{ $value | printf "%.0f" }}건이 Slack 에 전달되지 않음'
+            impact: '결과는 DB 에 있고 24시간 동안 다시 보냅니다. 그동안 스레드에 조사 결과가 없습니다.'
+            action: 'n8n 이 떠 있는지, WF-02 가 켜져 있는지 확인'
             summary: '끝난 조사 {{ $value | printf "%.0f" }}건의 결과가 Slack 으로 전달되지 않음'
             description: '에이전트가 n8n webhook(job-result)으로 결과를 보내지 못했다. n8n 상태와 WF-02 가 켜져 있는지 확인한다. 결과는 에이전트 DB(agent_jobs)에 남아 있고 24시간 동안 다시 보낸다.'
         - alert: AiopsJobResultAbandoned
           expr: max(agent_job_results_abandoned) > 0
           labels: { severity: warning }
           annotations:
+            title: '조사 결과 {{ $value | printf "%.0f" }}건을 Slack 에 끝내 보내지 못함'
+            impact: '그 장애의 조사 결과를 Slack 에서 볼 수 없습니다 (사건 목록에는 남아 있음).'
+            action: '@봇 사건 목록 으로 내용을 확인. 7일 뒤 이 알림은 꺼집니다'
             summary: '조사 결과 {{ $value | printf "%.0f" }}건을 24시간 동안 전달하지 못해 포기함'
             description: 'Slack 에 가지 않은 조사 결과가 있다. 내용은 에이전트 DB(agent_jobs.result)와 사건 기록(사건 목록)에 남아 있다. 행이 정리되는 7일 뒤 이 알림은 꺼진다.'
         - alert: AiopsJobsRetried
           expr: sum(increase(agent_job_outcomes_total{outcome=~"retried|failed"}[30m])) > 0
           labels: { severity: warning }
           annotations:
+            title: '조사가 중간에 끊김 (30분에 {{ $value | printf "%.0f" }}건)'
+            impact: '끊긴 조사는 다시 하거나 실패로 끝납니다.'
+            action: 'agent 파드의 재시작 횟수(OOM, 노드 장애)와 로그를 확인'
             summary: '조사 작업이 중간에 끊겨 다시 처리되거나 실패함 (30분에 {{ $value | printf "%.0f" }}건)'
             description: '에이전트 파드가 조사 도중 죽었거나(OOM, 노드 장애) 조사가 예외로 끝났다. kubectl -n aiops get pod 의 재시작 횟수와 에이전트 로그를 본다.'
         - alert: AiopsSlackForwardFailing
           expr: sum(increase(gateway_forward_failures_total[15m])) > 0
           labels: { severity: warning }
           annotations:
+            title: 'Slack 멘션·버튼을 n8n 으로 넘기지 못함 (15분에 {{ $value | printf "%.0f" }}건)'
+            impact: '봇에게 한 질문과 누른 버튼이 처리되지 않습니다.'
+            action: 'n8n 이 떠 있는지, chat-gateway 로그를 확인'
             summary: 'Slack 이벤트를 n8n 으로 넘기지 못함 (15분에 {{ $value | printf "%.0f" }}건)'
             description: '멘션이나 버튼 클릭이 처리되지 않았다. n8n 상태와 chat-gateway 로그를 본다.'
         - alert: AiopsMcpUnavailable
           expr: sum by (server) (increase(agent_mcp_unavailable_total[30m])) > 0
           labels: { severity: warning }
           annotations:
+            title: '조사가 MCP 서버 {{ $labels.server }} 없이 진행됨'
+            impact: '그 도구의 근거가 보고서에서 빠집니다.'
+            action: 'KubeScope 에서 mcp 네임스페이스의 파드 상태를 확인'
             summary: '에이전트가 MCP 서버 {{ $labels.server }} 에 붙지 못하고 조사함'
             description: '그 서버의 도구 없이 조사했으므로 보고서 근거가 빠져 있을 수 있다. kubectl -n mcp get pod, kubectl -n aiops get pod 로 확인한다.'

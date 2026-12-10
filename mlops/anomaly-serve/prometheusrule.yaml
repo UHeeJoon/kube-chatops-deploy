@@ -18,6 +18,9 @@ spec:
           for: 1m
           labels: { severity: warning, namespace: mlops }
           annotations:
+            title: '이상 탐지가 {{ $value | humanizeDuration }} 동안 판정하지 못함'
+            impact: '그동안 지표 이상을 알려 주지 않습니다.'
+            action: '모델을 막 바꿨다면 Slack 의 모델 카드에서 이전 버전으로 되돌리기. 아니면 예측 서버 로그 확인'
             summary: '이상 탐지가 {{ $value | humanizeDuration }} 동안 판정하지 못함'
             description: '예측 서버(demo-anomaly-predictor) 오류이거나 탐지기(mcp-anomaly)가 멈췄다. 모델 승격 직후라면 kubectl -n mlops logs deploy/demo-anomaly-predictor -c kserve-container 를 보고, 급하면 Slack 의 이전 버전 카드에서 되돌린다.'
         - alert: AnomalyMonitorAbsent
@@ -25,6 +28,9 @@ spec:
           for: 10m
           labels: { severity: warning, namespace: mlops }
           annotations:
+            title: '이상 탐지기(mcp-anomaly)가 보이지 않음'
+            impact: '지표 이상을 알려 주지 않습니다.'
+            action: 'KubeScope 에서 mcp-anomaly 파드가 떠 있는지 확인'
             summary: '이상 탐지기(mcp-anomaly) 지표가 없음'
             description: 'mcp-anomaly 파드가 없거나 수집되지 않는다.'
         # 기준 이동 (11-28): 모델의 "평소" 는 학습 기간의 평균이다. 배포로 메모리 사용량이 달라지거나 트래픽 수준이 바뀌면
