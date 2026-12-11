@@ -1,0 +1,93 @@
+# mcp-observe: 쿠버네티스·Prometheus·Loki 조회 (Rust). 읽기 전용 MCP 서버 (Streamable HTTP :8080/{k8s,prometheus,loki}/mcp, 메트릭 :9090).
+# mcp-k8s·mcp-prometheus·mcp-loki 셋을 합쳤다. 호출자는 aiops 의 agent 뿐이다 (Bearer 토큰 + networkpolicy).
+# 쿠버네티스 권한은 demo ns 의 Role mcp-reader (demo/mcp-reader/rbac.yaml) 하나뿐이다.
+# 파드 하나가 죽으면 조회 도구 셋이 함께 멈추므로 둘을 띄우고 PDB 로 하나는 남긴다.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-observe
+  namespace: mcp
+  labels: { app.kubernetes.io/name: mcp-observe, app.kubernetes.io/part-of: kube-chatops }
+  annotations:
+    reloader.stakater.com/auto: "true" # 토큰이 바뀌면 자동 재시작
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: { app.kubernetes.io/name: mcp-observe }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: mcp-observe, app.kubernetes.io/part-of: kube-chatops }
+    spec:
+      serviceAccountName: mcp-observe
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: mcp-observe }
+      containers:
+        - name: app
+          image: ghcr.io/uheejoon/kube-chatops/mcp-observe@sha256:f36be586d15b61b558468998593c0b96e3f9447de589969f496b19c891d0fef3
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: metrics, containerPort: 9090 }
+          env:
+            - name: MCP_TOKEN
+              valueFrom: { secretKeyRef: { name: mcp-observe, key: token } }
+            - { name: ALLOWED_NAMESPACES, value: demo }
+            - { name: ALERT_NAMESPACES, value: mlops }
+            - { name: SERVICE_NAME, value: mcp-observe }
+            - name: POD_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+            - { name: PROMETHEUS_URL, value: "http://kube-prometheus-kube-prome-prometheus.monitoring.svc:9090" }
+            - { name: LOKI_URL, value: "http://loki.monitoring.svc:3100" }
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 256Mi } # Loki 응답 16MiB × 복사 2배 × 동시 4칸(LOKI_MAX_CONCURRENT) + 나머지. 1주 측정 뒤 조정
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-observe
+  namespace: mcp
+  labels: { app.kubernetes.io/name: mcp-observe }
+spec:
+  selector: { app.kubernetes.io/name: mcp-observe }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+    - { name: metrics, port: 9090, targetPort: metrics }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: mcp-observe
+  namespace: mcp
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/name: mcp-observe }
+  endpoints:
+    - { port: metrics, path: /metrics, interval: 30s }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: mcp-observe, namespace: mcp }
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: mcp-observe }

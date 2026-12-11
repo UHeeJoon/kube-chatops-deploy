@@ -1,0 +1,39 @@
+# 받음: aiops(agent) → 8080. 나감: Prometheus 9090, Loki 3100 (monitoring), API 서버 (아래 Cilium).
+# mcp-k8s·mcp-prometheus·mcp-loki 의 정책을 합친 것이다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: mcp-observe, namespace: mcp }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: mcp-observe }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: aiops }
+      ports:
+        - { port: 8080, protocol: TCP }
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: prometheus }
+      ports:
+        - { port: 9090, protocol: TCP }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: loki }
+      ports:
+        - { port: 3100, protocol: TCP }
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: mcp-observe-apiserver, namespace: mcp }
+spec:
+  endpointSelector:
+    matchLabels: { app.kubernetes.io/name: mcp-observe }
+  egress:
+    - toEntities: [kube-apiserver]
