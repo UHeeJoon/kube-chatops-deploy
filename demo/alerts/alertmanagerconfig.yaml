@@ -16,13 +16,18 @@ spec:
     repeatInterval: 4h # 같은 알림으로 4시간 안에 다시 조사하지 않는다 (비용)
   # 격리(DemoWebshellRepeated)가 뜨면 같은 파드의 차단 알림(DemoWebshellBlocked)은 따로 조사하지 않는다 (중복 조사 비용)
   inhibitRules:
+    # 격리 알림(웹셸 반복·투하/권한 상승 차단)이 뜬 파드의 다른 보안 알림은 같은 사건이다 (격리 보고 하나로 조사).
+    # 런타임 판단(RuntimeSession*)도 같은 세션이라 따로 글을 올리지 않는다 (12-12: 03:17 격리 뒤 03:18 에 같은 파드로 또 옴)
     - sourceMatch: [{ name: alertname, value: DemoWebshellRepeated, matchType: "=" }]
-      targetMatch: [{ name: alertname, value: "DemoWebshellBlocked|DemoFileTamperBlocked", matchType: "=~" }]
+      targetMatch: [{ name: alertname, value: "DemoWebshellBlocked|DemoFileTamperBlocked|RuntimeSessionCritical|RuntimeSessionAnomalous", matchType: "=~" }]
       equal: [pod]
-    # 격리 알림이 뜬 파드의 다른 보안 알림은 같은 사건이다 (격리 보고 하나로 조사)
     - sourceMatch: [{ name: alertname, value: DemoCompromiseBlocked, matchType: "=" }]
-      targetMatch: [{ name: alertname, value: "DemoWebshellBlocked|DemoFileTamperBlocked|DemoWebshellRepeated", matchType: "=~" }]
+      targetMatch: [{ name: alertname, value: "DemoWebshellBlocked|DemoFileTamperBlocked|DemoWebshellRepeated|RuntimeSessionCritical|RuntimeSessionAnomalous", matchType: "=~" }]
       equal: [pod]
+    # 포트 스캔과 통신 차단은 같은 차단 기록(hubble_drop_total)을 다르게 센 것이다 (12-12: 80번 = 72+4+4번). 포트 스캔 글 하나로
+    - sourceMatch: [{ name: alertname, value: DemoPortScan, matchType: "=" }]
+      targetMatch: [{ name: alertname, value: DemoFlowPolicyDenied, matchType: "=" }]
+      equal: [source_workload]
   receivers:
     - name: n8n
       webhookConfigs:

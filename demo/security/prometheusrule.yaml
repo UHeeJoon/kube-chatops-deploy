@@ -71,7 +71,7 @@ spec:
             )
           labels: { severity: critical, kube_chatops: "true", category: security, auto_action: quarantine }
           annotations:
-            title: '{{ reReplaceAll "-[a-z0-9]+-[a-z0-9]+$" "" $labels.pod }} 파드({{ reReplaceAll ".*-" "" $labels.pod }})에서 {{ if match "dropper" $labels.policy }}올린 파일 실행{{ else }}권한 상승{{ end }}({{ reReplaceAll ".*/" "" $labels.binary }})을 막고 격리'
+            title: '{{ reReplaceAll "-[a-z0-9]+-[a-z0-9]+$" "" $labels.pod }} 파드({{ reReplaceAll ".*-" "" $labels.pod }})에서 {{ if match "dropper" $labels.policy }}올린 파일 실행{{ else }}권한 상승 시도{{ end }}를 막음 (멈춘 프로세스: {{ reReplaceAll ".*/" "" $labels.binary }})'
             impact: '실행은 막혔고 파드는 격리했습니다. 새 파드가 대신 뜹니다.'
             action: '조사 결과를 확인한 뒤 결과 글의 [격리 파드 지우기]'
             summary: '{{ $labels.pod }} 에서 {{ $labels.policy }} 규칙에 걸린 실행({{ reReplaceAll ".*/" "" $labels.binary }})을 막고 파드를 격리합니다'
