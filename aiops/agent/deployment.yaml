@@ -58,9 +58,9 @@ spec:
             - { name: MAX_TOOL_CALLS, value: "15" }
             - { name: MAX_SECONDS, value: "180" }
             - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://tempo.monitoring.svc:4317" }
-            # MCP 서버 목록 (이름=URL). 토큰은 Secret agent 의 MCP_TOKEN_<이름>
+            # MCP 서버 목록 (이름=URL). 토큰은 Secret agent 의 MCP_TOKEN_<이름>. prometheus·loki·k8s 는 한 서버(mcp-observe)의 엔드포인트 셋
             - name: MCP_SERVERS
-              value: "prometheus=http://mcp-prometheus.mcp.svc:8080/mcp,loki=http://mcp-loki.mcp.svc:8080/mcp,k8s=http://mcp-k8s.mcp.svc:8080/mcp,anomaly=http://mcp-anomaly.mcp.svc:8080/mcp,runbook=http://mcp-runbook.aiops.svc:8080/mcp,kubescope=http://backend.kubescope.svc:8080/mcp"
+              value: "prometheus=http://mcp-observe.mcp.svc:8080/prometheus/mcp,loki=http://mcp-observe.mcp.svc:8080/loki/mcp,k8s=http://mcp-observe.mcp.svc:8080/k8s/mcp,anomaly=http://mcp-anomaly.mcp.svc:8080/mcp,runbook=http://mcp-runbook.aiops.svc:8080/mcp,kubescope=http://backend.kubescope.svc:8080/mcp"
             # mcp-runbook 토큰은 Vault 가 아니라 클러스터 안에서 만든 Secret (aiops/mcp-runbook/externalsecret.yaml)
             - name: MCP_TOKEN_RUNBOOK
               valueFrom: { secretKeyRef: { name: mcp-runbook, key: token } }
