@@ -25,7 +25,7 @@ spec:
         - { maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway, labelSelector: { matchLabels: { app.kubernetes.io/name: waf } } }
       containers:
         - name: waf
-          image: ghcr.io/uheejoon/kube-chatops/waf@sha256:e02960db010bf515bd150f57cd773264f5756c194d9b37adcbafbeee0d05ae08
+          image: ghcr.io/uheejoon/kube-chatops/waf@sha256:53a6c75607758c0a7512535474d4fad797fa8c12b9ddc2ab5025136a3dccdbcc
           ports:
             - { name: http, containerPort: 8080 }
             - { name: metrics, containerPort: 9180 }
