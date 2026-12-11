@@ -30,7 +30,7 @@ spec:
             ) > 3
           labels: { severity: warning, kube_chatops: "true", category: security }
           annotations:
-            title: 'demo {{ or $labels.source_workload "(라벨 없음, 격리된 파드일 수 있음)" }} 가 허용되지 않은 곳({{ with $labels.destination_namespace }}{{ . }}/{{ end }}{{ or $labels.destination_workload "외부 또는 다른 노드 파드" }})으로 연결하려다 5분 {{ $value | printf "%.0f" }}번 막힘'
+            title: 'demo/{{ or $labels.source_workload "(라벨 없음, 격리된 파드일 수 있음)" }} 에서 허용되지 않은 곳({{ with $labels.destination_namespace }}{{ . }}/{{ end }}{{ or $labels.destination_workload "외부 또는 다른 노드 파드" }})으로 연결 시도 5분 {{ $value | printf "%.0f" }}번 막힘'
             impact: '연결은 막혔습니다. 파드가 평소 쓰지 않는 곳에 접속하려 했습니다 (침입 뒤 둘러보기일 수 있음).'
             action: '조사 결과에서 연결하려던 이유 확인. 정상 기능이면 통신 정책에 추가'
             summary: 'demo {{ or $labels.source_workload "(라벨 없음, 격리된 파드일 수 있음)" }} 가 정책에 없는 곳({{ with $labels.destination_namespace }}{{ . }}/{{ end }}{{ or $labels.destination_workload "외부 또는 다른 노드 파드" }})으로 나가려다 5분 {{ $value | printf "%.0f" }}번 막힘'
@@ -47,7 +47,7 @@ spec:
             ) > 20
           labels: { severity: critical, kube_chatops: "true", category: security }
           annotations:
-            title: 'demo {{ or $labels.source_workload "(라벨 없음, 격리된 파드일 수 있음)" }} 가 5분에 {{ $value | printf "%.0f" }}번 여러 곳으로 연결하려다 막힘 (포트 스캔 의심)'
+            title: 'demo/{{ or $labels.source_workload "(라벨 없음, 격리된 파드일 수 있음)" }} 에서 여러 곳으로 연결 시도 5분 {{ $value | printf "%.0f" }}번 막힘 (포트 스캔 의심)'
             impact: '연결은 막혔습니다. 다른 서비스를 찾으려고 훑어보는 행동입니다.'
             action: '조사 결과 확인. 보안 시험용 파드가 아니면 격리 검토'
             summary: 'demo {{ or $labels.source_workload "(라벨 없음, 격리된 파드일 수 있음)" }} 가 5분에 {{ $value | printf "%.0f" }}번 정책에 막힘 (포트 스캔·대량 횡이동 의심)'
