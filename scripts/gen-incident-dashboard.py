@@ -134,7 +134,7 @@ panel("logs", "최근 웹셸 차단 (Tetragon)", [
       options={"showTime": True, "wrapLogMessage": True, "sortOrder": "Descending", "enableLogDetails": True})
 panel("logs", "최근 WAF 차단", [
     ('{namespace="demo", container="waf"} |= "\\"transaction\\"" | json ip="transaction.client_ip", method="transaction.request.method", uri="transaction.request.uri" | line_format "{{.ip}}  {{.method}} {{.uri}}"', "")],
-      12, 12, 7, None, "걸린 규칙은 줄을 펼치거나 Slack 에서 봇에게 물으면 (mcp-loki waf_blocks) 나온다", ds=LOKI,
+      12, 12, 7, None, "걸린 규칙은 줄을 펼치거나 Slack 에서 봇에게 물으면 (mcp-observe 의 waf_blocks) 나온다", ds=LOKI,
       options={"showTime": True, "wrapLogMessage": True, "sortOrder": "Descending", "enableLogDetails": True})
 y += 7
 panel("text", "더 보기", [], 0, 24, 3, options={"mode": "markdown", "content":

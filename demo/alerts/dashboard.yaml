@@ -1023,7 +1023,7 @@ data:
         "sortOrder": "Descending",
         "enableLogDetails": true
        },
-       "description": "걸린 규칙은 줄을 펼치거나 Slack 에서 봇에게 물으면 (mcp-loki waf_blocks) 나온다"
+       "description": "걸린 규칙은 줄을 펼치거나 Slack 에서 봇에게 물으면 (mcp-observe 의 waf_blocks) 나온다"
       },
       {
        "type": "text",

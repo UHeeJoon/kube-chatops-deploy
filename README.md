@@ -15,8 +15,8 @@ scripts/               생성 파일을 만드는 스크립트와 평가 스크�
 | 네임스페이스 | 앱 폴더 | 내용 |
 |---|---|---|
 | `aiops` | `agent`, `chat-gateway`, `n8n`, `mcp-runbook`, `postgres` | 조사 에이전트, Slack 게이트웨이, 승인·조치 워크플로(n8n), 런북 검색 MCP 서버, 이들이 함께 쓰는 PostgreSQL |
-| `mcp` | `mcp-prometheus`, `mcp-loki`, `mcp-k8s`, `mcp-anomaly` | 에이전트가 부르는 읽기 전용 MCP 서버 |
-| `demo` | `demo-app`, `load-gen`, `waf`, `alerts`, `security`, `attack-lab`, `mcp-reader` | 장애 주입용 앱과 부하 생성기, 웹 방화벽, 알림 규칙, 런타임 차단·격리 정책, 보안 검증용 취약 앱, mcp-k8s 가 demo 를 읽는 권한 |
+| `mcp` | `mcp-observe`(쿠버네티스·Prometheus·Loki 조회, 옛 `mcp-prometheus`·`mcp-loki`·`mcp-k8s` 는 비교 기간 뒤 지움), `mcp-anomaly` | 에이전트가 부르는 읽기 전용 MCP 서버 |
+| `demo` | `demo-app`, `load-gen`, `waf`, `alerts`, `security`, `attack-lab`, `mcp-reader` | 장애 주입용 앱과 부하 생성기, 웹 방화벽, 알림 규칙, 런타임 차단·격리 정책, 보안 검증용 취약 앱, mcp-observe 가 demo 를 읽는 권한 |
 | `mlops` | `mlflow`, `pipeline`, `anomaly-serve`, `policy-learn`, `storage` | MLflow, 이상 탐지 모델 학습 파이프라인, 모델 서빙(KServe), 정책 제안 학습, MinIO 접근 키 |
 
 Argo CD Application은 이 저장소에 두지 않습니다. homelab의 ApplicationSet `kube-chatops-apps`가 `release` 브랜치의 `<네임스페이스>/<앱>` 폴더마다 App을 만들고, AppProject `kube-chatops`가 소스와 배포 대상을 제한합니다. 폴더를 지워도 App과 리소스는 자동으로 지워지지 않습니다.
@@ -49,7 +49,7 @@ CI(`.github/workflows/ci.yml`)가 검사하고, 같은 내용을 클러스터의
 
 ## 새 워크로드 올리기
 
-1. **폴더를 만듭니다.** `<네임스페이스>/<앱>/`에 `.yaml`을 둡니다. 네임스페이스는 `aiops`, `mcp`, `demo`, `mlops` 가운데 하나입니다. 새 네임스페이스가 필요하면 homelab에서 먼저 만들고 CI의 검사 대상 폴더에도 더해야 합니다. 기존 앱 폴더(예: `mcp/mcp-loki/`)를 본으로 삼으면 Deployment, Service, ServiceMonitor, ExternalSecret, NetworkPolicy 구성을 그대로 따라갈 수 있습니다.
+1. **폴더를 만듭니다.** `<네임스페이스>/<앱>/`에 `.yaml`을 둡니다. 네임스페이스는 `aiops`, `mcp`, `demo`, `mlops` 가운데 하나입니다. 새 네임스페이스가 필요하면 homelab에서 먼저 만들고 CI의 검사 대상 폴더에도 더해야 합니다. 기존 앱 폴더(예: `mcp/mcp-observe/`)를 본으로 삼으면 Deployment, Service, ServiceMonitor, ExternalSecret, NetworkPolicy 구성을 그대로 따라갈 수 있습니다.
 2. **이미지를 digest로 적습니다.** 자체 이미지는 소스 저장소 CI가 한 번 빌드·서명한 뒤 그 digest를 직접 넣습니다. 이후 갱신은 자동입니다.
 3. **네트워크 정책을 함께 둡니다.** 네 네임스페이스는 기본 차단이고 DNS와 메트릭 수집만 플랫폼 기준선(`platform-baseline`)이 열어 줍니다. 들어오고 나가는 곳을 앱 폴더의 NetworkPolicy로 엽니다. 외부 도메인은 CiliumNetworkPolicy의 `toFQDNs`로, kube-apiserver와 게이트웨이는 Cilium 엔터티(`kube-apiserver`, `ingress`)로 엽니다. 받는 쪽이 다른 폴더나 homelab이면 그쪽 정책도 열어야 합니다.
 4. **비밀 값은 Vault에 넣고 ExternalSecret으로 받습니다.** 네임스페이스마다 읽을 수 있는 Vault 경로가 정해져 있어, 새 경로를 쓰려면 homelab의 Vault 정책도 바꿔야 합니다.
