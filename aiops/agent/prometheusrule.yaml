@@ -53,6 +53,7 @@ spec:
             title: '최근 30분 조사 {{ $value | printf "%.0f" }}건이 실패함'
             impact: '장애 알림에 조사 결과가 달리지 않습니다.'
             action: 'agent 로그에서 원인 확인 (429 는 예산 소진, 5xx 는 LLM API·DB 오류)'
+            window: '30m' # 지난 30분 안의 건수를 센다: 해소 글에 '이어진 시간' 대신 이 창을 쓴다 (chat-gateway alerts.window_of)
             summary: '최근 30분 조사 {{ $value | printf "%.0f" }}건이 실패하거나 예산으로 거절됨'
             description: '에이전트 로그(kubectl -n aiops logs deploy/agent)에서 원인을 본다. 429 는 예산 소진, 5xx 는 LLM API·DB·코드 오류다.'
         # 작업 대기열 (11-29): 접수와 처리를 나눈 뒤에는 "받았는데 처리되지 않는" 상태가 생길 수 있다
@@ -92,6 +93,7 @@ spec:
             title: '조사가 중간에 끊김 (30분에 {{ $value | printf "%.0f" }}건)'
             impact: '끊긴 조사는 다시 하거나 실패로 끝납니다.'
             action: 'agent 파드의 재시작 횟수(OOM, 노드 장애)와 로그를 확인'
+            window: '30m' # 지난 30분 안의 건수를 센다: 해소 글에 '이어진 시간' 대신 이 창을 쓴다 (chat-gateway alerts.window_of)
             summary: '조사 작업이 중간에 끊겨 다시 처리되거나 실패함 (30분에 {{ $value | printf "%.0f" }}건)'
             description: '에이전트 파드가 조사 도중 죽었거나(OOM, 노드 장애) 조사가 예외로 끝났다. kubectl -n aiops get pod 의 재시작 횟수와 에이전트 로그를 본다.'
         - alert: AiopsSlackForwardFailing
@@ -101,8 +103,9 @@ spec:
             title: 'Slack 멘션·버튼을 n8n 으로 넘기지 못함 (15분에 {{ $value | printf "%.0f" }}건)'
             impact: '봇에게 한 질문과 누른 버튼이 처리되지 않습니다.'
             action: 'n8n 이 떠 있는지, chat-gateway 로그를 확인'
+            window: '15m' # 지난 15분 안의 건수를 센다: 해소 글에 '이어진 시간' 대신 이 창을 쓴다 (chat-gateway alerts.window_of)
             summary: 'Slack 이벤트를 n8n 으로 넘기지 못함 (15분에 {{ $value | printf "%.0f" }}건)'
-            description: '멘션이나 버튼 클릭이 처리되지 않았다. n8n 상태와 chat-gateway 로그를 본다.'
+            description: '확인 명령: kubectl -n aiops logs deploy/chat-gateway | grep "forward failed" (실패한 이벤트 종류·오류), kubectl -n aiops get pod -l app.kubernetes.io/name=n8n (재시작 중인지). n8n 이 재시작하는 90초 동안은 gateway 가 다시 넘기므로, 이 알림은 그보다 오래 닿지 않았다는 뜻이다.'
         - alert: AiopsMcpUnavailable
           expr: sum by (server) (increase(agent_mcp_unavailable_total[30m])) > 0
           labels: { severity: warning }
@@ -110,5 +113,6 @@ spec:
             title: '조사가 MCP 서버 {{ $labels.server }} 없이 진행됨'
             impact: '그 도구의 근거가 보고서에서 빠집니다.'
             action: 'KubeScope 에서 mcp 네임스페이스의 파드 상태를 확인'
+            window: '30m' # 지난 30분 안의 건수를 센다: 해소 글에 '이어진 시간' 대신 이 창을 쓴다 (chat-gateway alerts.window_of)
             summary: '에이전트가 MCP 서버 {{ $labels.server }} 에 붙지 못하고 조사함'
             description: '그 서버의 도구 없이 조사했으므로 보고서 근거가 빠져 있을 수 있다. kubectl -n mcp get pod, kubectl -n aiops get pod 로 확인한다.'
