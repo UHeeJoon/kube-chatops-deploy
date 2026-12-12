@@ -15,7 +15,7 @@ scripts/               생성 파일을 만드는 스크립트와 평가 스크�
 | 네임스페이스 | 앱 폴더 | 내용 |
 |---|---|---|
 | `aiops` | `agent`, `chat-gateway`, `n8n`, `mcp-runbook`, `postgres` | 조사 에이전트, Slack 게이트웨이, 승인·조치 워크플로(n8n), 런북 검색 MCP 서버, 이들이 함께 쓰는 PostgreSQL |
-| `mcp` | `mcp-observe`(쿠버네티스·Prometheus·Loki 조회, 옛 `mcp-prometheus`·`mcp-loki`·`mcp-k8s` 는 비교 기간 뒤 지움), `mcp-anomaly` | 에이전트가 부르는 읽기 전용 MCP 서버 |
+| `mcp` | `mcp-observe`(쿠버네티스·Prometheus·Loki 조회), `mcp-anomaly` | 에이전트가 부르는 읽기 전용 MCP 서버 |
 | `demo` | `demo-app`, `load-gen`, `waf`, `alerts`, `security`, `attack-lab`, `mcp-reader` | 장애 주입용 앱과 부하 생성기, 웹 방화벽, 알림 규칙, 런타임 차단·격리 정책, 보안 검증용 취약 앱, mcp-observe 가 demo 를 읽는 권한 |
 | `mlops` | `mlflow`, `pipeline`, `anomaly-serve`, `policy-learn`, `storage` | MLflow, 이상 탐지 모델 학습 파이프라인, 모델 서빙(KServe), 정책 제안 학습, MinIO 접근 키 |
 
