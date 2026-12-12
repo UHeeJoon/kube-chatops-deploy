@@ -4,6 +4,9 @@
 #   repo           owner/name          branch         기본 브랜치 (없으면 main)
 #   file           용도가 파일 하나일 때 그 경로     paths / deny   고칠 수 있는 파일 / 그중 막을 파일 (`*` 는 `/` 도 넘는다)
 #   direct_commit  기본 브랜치에 바로 커밋 허용      pull_request   브랜치(branch_prefix 로 시작, 기본 policy/) + PR 허용
+#   role           수정안 루프(agent)가 쓸 수 있는 연결: manifests | code. 없으면 n8n 만 쓴다. agent 는 fix/ 브랜치에만 쓰고 기본 브랜치에는 PR 로만
+#   checks         fix/ 브랜치에서 판정할 CI 검사 이름
+#   바로 커밋하지 않는 연결(platform)은 기본 브랜치에 PR 필수 규칙이 있어야 agent 에게 열린다 (gateway 가 1시간마다 확인)
 # 고친 뒤에는 deployment.yaml 의 kube-chatops/repos-rev 를 올려 파드를 다시 띄운다 (뜰 때 한 번 읽는다).
 apiVersion: v1
 kind: ConfigMap
@@ -24,7 +27,17 @@ data:
         "paths": ["*/*/*.yaml"],
         "deny": ["aiops/*", "mcp/*", ".github/*", "scripts/*", "*/security/*"],
         "direct_commit": true,
-        "pull_request": true
+        "pull_request": true,
+        "role": "manifests",
+        "checks": ["validate", "secret-scan", "verify"]
+      },
+      "platform": {
+        "repo": "UHeeJoon/homelab",
+        "paths": ["components/*/values.yaml", "apps/*.yaml"],
+        "deny": ["components/platform/*", "components/operators/kyverno-policies/*", "components/operators/tetragon-policies/*",
+                 "apps/secrets/*", "bootstrap/*"],
+        "role": "manifests",
+        "checks": ["validate", "secret-scan"]
       },
       "policy": {
         "repo": "UHeeJoon/homelab",
