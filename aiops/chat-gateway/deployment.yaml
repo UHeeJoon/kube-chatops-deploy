@@ -31,7 +31,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: app
-          image: ghcr.io/uheejoon/kube-chatops/chat-gateway@sha256:357d08b387ef3946dd1f9aa5cbbaedd92311065a2e7cef22afaa013daf16345a
+          image: ghcr.io/uheejoon/kube-chatops/chat-gateway-rs@sha256:a92b8c941648c6a0f57989c75835b0ce6f06fee5c73bf3fb833b2f2f28d8bf96
           ports:
             - { name: http, containerPort: 8080 }
             - { name: metrics, containerPort: 9090 }
@@ -58,8 +58,6 @@ spec:
               valueFrom: { secretKeyRef: { name: chat-gateway-github-app, key: app_id, optional: true } }
             - name: GITHUB_APP_PRIVATE_KEY
               valueFrom: { secretKeyRef: { name: chat-gateway-github-app, key: private_key, optional: true } }
-            - name: GITHUB_TOKEN # App 을 붙이기 전까지 쓰는 fine-grained PAT (kube-chatops-deploy 의 Contents 읽기·쓰기)
-              valueFrom: { secretKeyRef: { name: chat-gateway-github, key: token, optional: true } }
           resources:
             requests: { cpu: 20m, memory: 96Mi }
             limits: { memory: 256Mi }
