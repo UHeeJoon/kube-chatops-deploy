@@ -35,12 +35,28 @@ roleRef:
   name: n8n-security-actions
 ---
 # 수정안 루프의 dry-run 계정(aiops/fix-dryrun)이 이 네임스페이스의 워크로드·ConfigMap·HPA 를 dry-run 할 수 있게 한다.
-# ClusterRole 과 "dry-run 만" 규칙은 homelab components/platform/rbac/kube-chatops-fix-dryrun.yaml
+# "dry-run 만" 규칙은 homelab components/platform/rbac/kube-chatops-fix-dryrun.yaml (테넌트 저장소는 ClusterRole 을 가리킬 수 없어 Role 로 둔다)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kube-chatops-fix-dryrun
+  namespace: demo
+rules:
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, patch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, patch]
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: kube-chatops-fix-dryrun
   namespace: demo
-roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: kube-chatops-fix-dryrun }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: kube-chatops-fix-dryrun }
 subjects:
   - { kind: ServiceAccount, name: fix-dryrun, namespace: aiops }
