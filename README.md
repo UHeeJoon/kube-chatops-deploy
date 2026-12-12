@@ -2,7 +2,9 @@
 
 kube-chatops(AIOps, MLOps) 애플리케이션의 배포 매니페스트입니다.
 클러스터 플랫폼은 [`UHeeJoon/homelab`](https://github.com/UHeeJoon/homelab), 소스 코드는 [`UHeeJoon/kube-chatops`](https://github.com/UHeeJoon/kube-chatops)에 있습니다.
-만든 과정과 겪은 문제는 [위키](https://github.com/UHeeJoon/kube-chatops-deploy/wiki)에 정리해 두었습니다.
+
+> 📖 **[위키](https://github.com/UHeeJoon/kube-chatops-deploy/wiki)** 에 네임스페이스·앱마다 배포 구성과 만든 과정, 겪은 문제를 정리해 두었습니다.
+> [배포 규칙과 CI](https://github.com/UHeeJoon/kube-chatops-deploy/wiki/배포-규칙과-CI) · [새 워크로드 올리기](https://github.com/UHeeJoon/kube-chatops-deploy/wiki/새-워크로드-올리기) · [알림 연동](https://github.com/UHeeJoon/kube-chatops-deploy/wiki/알림-연동) · [mcp 와 agent](https://github.com/UHeeJoon/kube-chatops-deploy/wiki/mcp-와-agent) · [n8n](https://github.com/UHeeJoon/kube-chatops-deploy/wiki/n8n) · [mlops](https://github.com/UHeeJoon/kube-chatops-deploy/wiki/mlops) · [demo](https://github.com/UHeeJoon/kube-chatops-deploy/wiki/demo) · [demo 보안](https://github.com/UHeeJoon/kube-chatops-deploy/wiki/demo-보안) · [aiops PostgreSQL](https://github.com/UHeeJoon/kube-chatops-deploy/wiki/aiops-PostgreSQL)
 
 ## 구조
 
@@ -16,8 +18,8 @@ scripts/               생성 파일을 만드는 스크립트와 평가 스크�
 |---|---|---|
 | `aiops` | `agent`, `chat-gateway`, `n8n`, `mcp-runbook`, `postgres` | 조사 에이전트, Slack 게이트웨이, 승인·조치 워크플로(n8n), 런북 검색 MCP 서버, 이들이 함께 쓰는 PostgreSQL |
 | `mcp` | `mcp-observe`(쿠버네티스·Prometheus·Loki 조회), `mcp-anomaly` | 에이전트가 부르는 읽기 전용 MCP 서버 |
-| `demo` | `demo-app`, `load-gen`, `waf`, `alerts`, `security`, `attack-lab`, `mcp-reader` | 장애 주입용 앱과 부하 생성기, 웹 방화벽, 알림 규칙, 런타임 차단·격리 정책, 보안 검증용 취약 앱, mcp-observe 가 demo 를 읽는 권한 |
-| `mlops` | `mlflow`, `pipeline`, `anomaly-serve`, `policy-learn`, `storage` | MLflow, 이상 탐지 모델 학습 파이프라인, 모델 서빙(KServe), 정책 제안 학습, MinIO 접근 키 |
+| `demo` | `demo-app`, `load-gen`, `waf`, `alerts`, `security`, `attack-lab`, `attack-runner`, `mcp-reader` | 장애 주입용 앱과 부하 생성기, 웹 방화벽, 알림 규칙, 런타임 차단·격리 정책, 보안 검증용 취약 앱, 3시간마다 공격을 돌리는 생성기(매 회차 격리로 이어지는 공격 하나), mcp-observe 가 demo 를 읽는 권한 |
+| `mlops` | `mlflow`, `pipeline`, `anomaly-serve`, `policy-learn`, `runtime-judge`, `storage` | MLflow, 이상 탐지 모델 학습 파이프라인, 모델 서빙(KServe), 정책 제안 학습, 런타임 이상 판단(1분마다 파드 안 세션의 위험도), MinIO 접근 키 |
 
 Argo CD Application은 이 저장소에 두지 않습니다. homelab의 ApplicationSet `kube-chatops-apps`가 `release` 브랜치의 `<네임스페이스>/<앱>` 폴더마다 App을 만들고, AppProject `kube-chatops`가 소스와 배포 대상을 제한합니다. 폴더를 지워도 App과 리소스는 자동으로 지워지지 않습니다.
 
@@ -81,6 +83,28 @@ metadata:
 ```
 
 재시작은 조치 계정(`aiops/n8n-actions`)이 클러스터에서 하고, 증설과 롤백은 n8n이 이 저장소에 커밋을 올려 위의 배포 흐름을 그대로 탑니다. 네임스페이스 단위 허용은 그 네임스페이스에 조치 계정용 RoleBinding과 격리 정책을 두는 것입니다 (`demo/security/rbac.yaml`, `demo/security/quarantine.yaml`을 같은 내용으로). 조치 계정이 실제로 바꿀 수 있는 범위는 homelab의 승인 정책 `kube-chatops-actions-*`가 다시 좁힙니다.
+
+### 알림 규칙의 칸
+
+PrometheusRule 의 어노테이션이 Slack 알림 글의 칸이 됩니다. 규칙만 채우면 n8n·chat-gateway 코드는 고치지 않습니다. 알림은 라벨 `kube_chatops: "true"` 가 있으면 n8n 의 AI 조사 경로로, 없으면 chat-gateway 의 플랫폼 경로로 갑니다.
+
+| 어노테이션 | 들어가는 곳 | 쓰는 경로 |
+|---|---|---|
+| `title` | 굵은 머리 한 줄 | 둘 다 |
+| `impact` | 영향 | 둘 다 |
+| `action` | 할 일 | 둘 다 |
+| `value` | 근거 칸. `이름: 값 (비교)` 를 줄바꿈이나 ` \| ` 로 이어 최대 4개 | 둘 다 |
+| `window` | 건수를 세는 규칙의 구간 (`15m`). 해소 글이 "15분 동안 새로 생기지 않았습니다" 로 나옴 | 플랫폼 |
+| `description` | 확인 명령(`kubectl`, `curl` 등)이 있을 때만 스레드 댓글로 | 플랫폼 |
+
+예 (`demo/security/flow-rules.yaml`):
+
+```yaml
+annotations:
+  title: 'demo/{{ $labels.source_workload }} 에서 여러 곳으로 연결 시도 5분 {{ $value | printf "%.0f" }}번 막힘 (포트 스캔 의심)'
+  impact: '연결은 막혔습니다. 다른 서비스를 찾으려고 훑어보는 행동입니다.'
+  action: '조사 결과 확인. 보안 시험용 파드가 아니면 격리 검토'
+```
 
 ## 생성 파일
 
