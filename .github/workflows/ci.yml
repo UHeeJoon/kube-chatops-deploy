@@ -3,7 +3,7 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [main, "fix/**"] # fix/: kube-chatops 수정안 루프의 브랜치. 검사만 돌고 승격(promote)은 main 에서만
   pull_request:
 
 permissions:

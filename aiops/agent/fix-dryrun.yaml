@@ -1,0 +1,10 @@
+# 수정안 루프의 서버 dry-run 계정. agent 파드가 projected 토큰으로 쓴다 (4단계 agent 코드와 함께 연결).
+# 쓰기는 dry-run 만 통과한다 (homelab components/platform/rbac/kube-chatops-fix-dryrun.yaml 의 VAP).
+# 권한은 네임스페이스마다 RoleBinding (테넌트: */security/rbac.yaml, 플랫폼: homelab).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fix-dryrun
+  namespace: aiops
+  labels: { app.kubernetes.io/part-of: kube-chatops }
+automountServiceAccountToken: false
