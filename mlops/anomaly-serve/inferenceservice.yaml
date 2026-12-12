@@ -1,6 +1,6 @@
 # demo 서비스 이상 탐지 모델 서빙 (KServe Standard 모드: Deployment + Service demo-anomaly-predictor).
 # 모델 버전은 STORAGE_URI 로 Git 에 고정한다. 바꾸는 커밋이 곧 champion 승격이다.
-#   지금: demo-anomaly v17 (MLflow model m-4d526e83505c4bf486cad1ef2179b4b6, 평가 F1 0.9231, 2026. 12. 11. 0시 3분 2초 Slack 승인 U0B330BGTJA)
+#   지금: demo-anomaly v17 (MLflow model m-4d526e83505c4bf486cad1ef2179b4b6, 평가 F1 0.9231, 2026. 12. 11. 0시 3분 2초 Slack 승인)
 # storage-initializer 가 ServiceAccount anomaly-serve 의 Secret(mlops-s3) 으로 MinIO 에서 /mnt/models 로 내려받는다.
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
