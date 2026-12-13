@@ -1,6 +1,7 @@
 # agent
 # 들어옴: aiops 내부(n8n) 의 8080. 스크레이프는 기준선이 허용.
-# 나감: aiops-pg(5432), mcp ns(8080), mcp-runbook(8080), n8n(5678, 조사 결과 전달), Tempo(4317), KubeScope backend(8080, MCP), api.anthropic.com(443, 아래 Cilium FQDN 정책). 그 외 외부 차단.
+# 나감: aiops-pg(5432), mcp ns(8080), mcp-runbook(8080), n8n(5678, 조사 결과 전달), Tempo(4317), KubeScope backend(8080, MCP), api.anthropic.com(443, 아래 Cilium FQDN 정책),
+#       수정안 루프: chat-gateway(8080, 저장소), Argo CD server(8080, 소스·렌더), kube-apiserver(dry-run, 아래 Cilium 정책). 그 외 외부 차단.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: agent, namespace: aiops }
@@ -43,6 +44,18 @@ spec:
             matchLabels: { app.kubernetes.io/name: tempo }
       ports:
         - { port: 4317, protocol: TCP }
+    - to: # 수정안 루프: 저장소 읽기·fix/ 브랜치 (agent 토큰)
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: chat-gateway }
+      ports:
+        - { port: 8080, protocol: TCP }
+    - to: # 수정안 루프: Argo CD 앱 소스·렌더 결과 (homelab cicd-netpol 이 받는다)
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: cicd }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: argocd-server }
+      ports:
+        - { port: 8080, protocol: TCP }
     - to: # KubeScope MCP (리소스 상태·변화·원인 사슬, 읽기 전용, API 토큰)
         - namespaceSelector:
             matchLabels: { kubernetes.io/metadata.name: kubescope }
@@ -75,3 +88,13 @@ spec:
       toPorts:
         - ports:
             - { port: "443", protocol: TCP }
+---
+# 수정안 루프의 서버 dry-run (계정 aiops/fix-dryrun). apiserver 는 Cilium 예약 신원이라 CiliumNetworkPolicy 로 연다.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: agent-apiserver, namespace: aiops }
+spec:
+  endpointSelector:
+    matchLabels: { app.kubernetes.io/name: agent }
+  egress:
+    - toEntities: [kube-apiserver]
