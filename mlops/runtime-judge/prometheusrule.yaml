@@ -1,6 +1,8 @@
 # 런타임 이상 판단 알림. runtime_session_risk 의 session_namespace·session_pod 를 namespace·pod 로 옮겨,
 # 그 네임스페이스의 AlertmanagerConfig 가 받게 한다 (지금은 demo 의 kube-chatops → n8n → 에이전트 조사).
 # 이유(신호 이름)는 reasons 레이블에, 명령과 자세한 이유는 runtime-judge 의 /sessions 와 로그에 있다.
+# RuntimeSessionCritical 은 guard 레이블(파드의 보호 라벨 값)과 주석 quarantine_offer 로 n8n 카드에 사람이 누르는 [격리] 버튼을 붙일지 정한다.
+# quarantine_offer 는 라벨 값과 지표 조회만으로 만든다 (공격자가 쓴 글이 들어가지 않게). 점수로 자동 격리하지 않는다.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -27,13 +29,16 @@ spec:
         - alert: RuntimeSessionCritical
           expr: |
             label_replace(label_replace(
-              max by (session_namespace, workload, session_pod, entry, reasons, security_test) (runtime_session_risk{level="critical"}) > 0,
+              max by (session_namespace, workload, session_pod, entry, reasons, security_test, guard) (runtime_session_risk{level="critical"}) > 0,
               "namespace", "$1", "session_namespace", "(.*)"), "pod", "$1", "session_pod", "(.*)")
           labels: { severity: critical, category: security, kube_chatops: "true" }
           annotations:
             title: '{{ reReplaceAll "-[a-z0-9]+-[a-z0-9]+$" "" $labels.pod }} 파드({{ reReplaceAll ".*-" "" $labels.pod }})에서 {{ if eq $labels.entry "rce" }}웹 요청으로 띄운 셸(원격 명령 실행){{ else }}밖에서 들어온 셸(kubectl exec){{ end }}이 위험한 행동을 함{{ if eq $labels.security_test "true" }} · 보안 시험용 파드{{ end }}'
-            impact: '파드 안에서 위험한 명령이 실행됐습니다. 이 판단은 막지 않습니다 (실제로 막힌 실행은 공격 의심(격리) 알림으로 따로 옵니다).'
+            impact: '파드 안에서 위험한 명령이 실행됐습니다. 점수만으로는 막거나 격리하지 않습니다. 보호 라벨이 있는 파드면 조사 결과를 보고 [격리] 버튼으로 사람이 격리합니다 (실제로 막힌 실행은 공격 의심(격리) 알림으로 따로 옵니다).'
             action: '{{ if eq $labels.security_test "true" }}{{ with query `(time() - max(kube_cronjob_status_last_schedule_time{namespace="demo",cronjob="attack-runner"})) / 60` }}{{ $m := . | first | value }}{{ if lt $m 20.0 }}정기 시험 공격 시간과 맞음 (attack-runner 가 {{ printf "%.0f" $m }}분 전 실행) · 할 일 없음{{ else }}정기 시험 공격 시간이 아님 (attack-runner 마지막 실행 {{ printf "%.0f" $m }}분 전) · 조사 결과 확인 뒤 격리 여부 정하기{{ end }}{{ else }}시험 공격 시간을 확인하지 못함 · 조사 결과 확인{{ end }}{{ else }}조사 결과를 보고 격리 여부 정하기 (KubeScope 에서 세션 명령 기록 확인){{ end }}'
+            # 격리 버튼: 보호 라벨(enforce·audit)이 있고, 시험용 파드면 정기 시험 공격 시간(attack-runner 마지막 실행 20분 안)이 아닐 때만 "true".
+            # 시험 공격 시간을 확인하지 못하면 "false". n8n 은 값이 정확히 "true" 일 때만 버튼을 만든다.
+            quarantine_offer: '{{ if or (eq $labels.guard "enforce") (eq $labels.guard "audit") }}{{ if eq $labels.security_test "true" }}{{ with query `(time() - max(kube_cronjob_status_last_schedule_time{namespace="demo",cronjob="attack-runner"})) / 60` }}{{ $m := . | first | value }}{{ if lt $m 20.0 }}false{{ else }}true{{ end }}{{ else }}false{{ end }}{{ else }}true{{ end }}{{ else }}false{{ end }}'
             value: '위험도: {{ printf "%.2f" $value }} / 최고 1 (0.5 이상 평소와 다름, 0.8 이상 위험) | 한 일: {{ $r := $labels.reasons }}{{ $r = reReplaceAll "(^|,)rce(,|$)" "$1" $r }}{{ $r = reReplaceAll "\\breverse-shell\\b" "역방향 셸" $r }}{{ $r = reReplaceAll "\\bprivesc\\b" "권한 상승" $r }}{{ $r = reReplaceAll "\\bhistory\\b" "명령 기록 지우기" $r }}{{ $r = reReplaceAll "\\btamper\\b" "권한·시스템 파일 변조" $r }}{{ $r = reReplaceAll "\\bdelete\\b" "시스템 경로 지우기" $r }}{{ $r = reReplaceAll "\\bsecret\\b" "비밀 읽기" $r }}{{ $r = reReplaceAll "\\bencoded\\b" "숨긴 명령 실행(base64 등)" $r }}{{ $r = reReplaceAll "\\bsignal\\b" "다른 프로세스 강제 종료" $r }}{{ $r = reReplaceAll "\\bdropper\\b" "올린 파일 실행" $r }}{{ $r = reReplaceAll "\\btool\\b" "내려받기·스캔 도구" $r }}{{ $r = reReplaceAll "\\bpackage\\b" "패키지 설치" $r }}{{ $r = reReplaceAll "\\bdebug\\b" "프로세스 들여다보기" $r }}{{ $r = reReplaceAll "\\bnovel\\b" "처음 보는 실행 파일" $r }}{{ $r = reReplaceAll "\\bdiscovery\\b" "둘러보기" $r }}{{ $r = reReplaceAll "," ", " $r }}{{ $r = reReplaceAll "(^, |, $)" "" $r }}{{ $r }}{{ if eq $r "" }}여러 위험 신호{{ end }}'
             summary: "{{ $labels.namespace }}/{{ $labels.pod }} 안의 세션이 위험합니다 (점수 {{ $value }})"
             description: "진입: {{ $labels.entry }}. 신호: {{ $labels.reasons }}. 일부러 공격받는 워크로드: {{ $labels.security_test }}. 격리, 보호 라벨 올리기, 차단 정책 제안을 검토합니다."
