@@ -40,6 +40,9 @@ spec:
           env:
             - name: MCP_TOKEN
               valueFrom: { secretKeyRef: { name: mcp-observe, key: token } }
+            # 조회 범위: 이 라벨이 붙은 네임스페이스 (5분마다 다시 읽음). 권한은 homelab rbac/kube-chatops-observe.yaml·demo/mcp-reader.
+            # 누가 무엇을 보는지는 agent 가 더 좁힌다 (연결된 사람은 KubeScope 권한, 아니면 BOT_NAMESPACES). ALLOWED_NAMESPACES 는 라벨이 없을 때만.
+            - { name: OBSERVE_NAMESPACE_LABEL, value: "kube-chatops.io/observe=true" }
             - { name: ALLOWED_NAMESPACES, value: demo }
             - { name: ALERT_NAMESPACES, value: mlops }
             - { name: SERVICE_NAME, value: mcp-observe }
