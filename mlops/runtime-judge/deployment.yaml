@@ -22,7 +22,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: judge
-          image: ghcr.io/uheejoon/kube-chatops/policy-learn@sha256:f2d2c2753bf2c9777143afd1630574caccdab5a7e68c17fc32602687028a50cd
+          image: ghcr.io/uheejoon/kube-chatops/policy-learn@sha256:72bcf5335c4d862004bf2c2d7cd90b7b75617b323f3bb71f36e77b690c773332
           args: [judge]
           env:
             - { name: LOKI_URL, value: "http://loki.monitoring.svc:3100" }
