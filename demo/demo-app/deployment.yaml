@@ -33,7 +33,7 @@ spec:
             - { name: SERVICE_NAME, value: demo-app }
           resources:
             requests: { cpu: 50m, memory: 96Mi }
-            limits: { memory: 256Mi } # S1(메모리 누수) 시나리오에서 OOMKilled 가 나도록 낮게 둔다
+            limits: { memory: 24Mi }
           readinessProbe:
             httpGet: { path: /readyz, port: http }
             periodSeconds: 5
