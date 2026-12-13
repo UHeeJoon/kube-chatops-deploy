@@ -70,6 +70,9 @@ spec:
             - { name: RUNBOOK_INGEST_URL, value: "http://mcp-runbook.aiops.svc:8080/ingest" }
             # 작업 대기열: 조사 결과를 보낼 n8n webhook (WF-02 '조사 결과'). 인증은 n8n 이 에이전트를 부를 때 쓰는 것과 같은 토큰이다
             - { name: JOB_CALLBACK_URL, value: "http://n8n.aiops.svc:5678/webhook/job-result" }
+            # 수정안 루프 (보고서 [수정안 만들기] → fix/ 브랜치 검사 → 준비됨 → [PR 올리기]). 끄면 인계서를 묻지 않고 /fixes 는 503
+            - { name: FIX_ENABLED, value: "true" }
+            - { name: FIX_EVENT_URL, value: "http://n8n.aiops.svc:5678/webhook/fix-event" }
           resources:
             requests: { cpu: 100m, memory: 256Mi }
             limits: { memory: 768Mi }
