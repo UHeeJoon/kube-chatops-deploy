@@ -99,6 +99,7 @@ jobs:
     needs: [secret-scan, validate, verify]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: promote # 배포 키는 main 에서만 쓰는 environment 비밀 (fix/ 브랜치 CI 에서 못 읽음)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
