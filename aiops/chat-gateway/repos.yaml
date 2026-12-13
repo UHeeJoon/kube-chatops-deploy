@@ -6,6 +6,7 @@
 #   direct_commit  기본 브랜치에 바로 커밋 허용      pull_request   브랜치(branch_prefix 로 시작, 기본 policy/) + PR 허용
 #   role           수정안 루프(agent)가 쓸 수 있는 연결: manifests | code. 없으면 n8n 만 쓴다. agent 는 fix/ 브랜치에만 쓰고 기본 브랜치에는 PR 로만
 #   checks         fix/ 브랜치에서 판정할 CI 검사 이름
+#   scope / images 코드 연결(role code)만: backend | frontend, 이미지 이름 → 저장소 안 경로 (수정안이 워크로드 이미지로 코드를 찾는다)
 #   바로 커밋하지 않는 연결(platform)은 기본 브랜치에 PR 필수 규칙이 있어야 agent 에게 열린다 (gateway 가 1시간마다 확인)
 # 고친 뒤에는 deployment.yaml 의 kube-chatops/repos-rev 를 올려 파드를 다시 띄운다 (뜰 때 한 번 읽는다).
 apiVersion: v1
@@ -38,6 +39,15 @@ data:
                  "apps/secrets/*", "bootstrap/*"],
         "role": "manifests",
         "checks": ["validate", "secret-scan"]
+      },
+      "demo-code": {
+        "repo": "UHeeJoon/kube-chatops",
+        "paths": ["demo/*"],
+        "deny": ["services/*", "n8n/*", ".github/*"],
+        "role": "code",
+        "scope": "backend",
+        "checks": ["demo-app"],
+        "images": {"ghcr.io/uheejoon/kube-chatops/demo-app": "demo/demo-app"}
       },
       "policy": {
         "repo": "UHeeJoon/homelab",
