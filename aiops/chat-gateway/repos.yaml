@@ -47,7 +47,7 @@ data:
         "role": "code",
         "scope": "backend",
         "checks": ["demo-app"],
-        "images": {"ghcr.io/uheejoon/kube-chatops/demo-app": "demo/demo-app"}
+        "images": {"kube-chatops/demo-app": "demo/demo-app"}
       },
       "policy": {
         "repo": "UHeeJoon/homelab",
