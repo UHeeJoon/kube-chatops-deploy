@@ -102,5 +102,9 @@ spec:
       toPorts: [{ ports: [{ port: "80", protocol: TCP }] }]
     - toCIDR: [192.168.123.201/32] # public-gateway 주소 (클러스터 안에서만 닿는다)
       toPorts: [{ ports: [{ port: "80", protocol: TCP }] }]
+    # 게이트웨이를 거친 요청도 WAF 에 닿을 때 원래 출발지(attack-runner)로 정책을 본다 (12-14: 없으면 Envoy "Access denied" 403)
+    - toEndpoints:
+        - matchLabels: { app.kubernetes.io/name: waf }
+      toPorts: [{ ports: [{ port: "8080", protocol: TCP }] }]
     - toEntities: [kube-apiserver]
       toPorts: [{ ports: [{ port: "443", protocol: TCP }, { port: "6443", protocol: TCP }] }]
