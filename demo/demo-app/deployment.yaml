@@ -32,8 +32,8 @@ spec:
           env:
             - { name: SERVICE_NAME, value: demo-app }
           resources:
-            requests: { cpu: 50m, memory: 16Mi }
-            limits: { memory: 24Mi }
+            requests: { cpu: 50m, memory: 48Mi }
+            limits: { memory: 96Mi }
           readinessProbe:
             httpGet: { path: /readyz, port: http }
             periodSeconds: 5
