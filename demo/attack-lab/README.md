@@ -30,6 +30,6 @@ kubectl -n demo exec deploy/attack-lab-php -- sh -c "curl -s --data-binary @/usr
 ```
 
 실제로 알림이 울리고 에이전트가 조사한다 (비용이 든다). 격리된 파드는 증거로 남으므로 확인이 끝나면 Slack 의 승인 버튼으로 지운다.
-공격 생성기 `demo/attack-runner` (CronJob) 가 3시간마다 시나리오 하나와 "조용한 공격"(둘러보기, kill, 지우기, 기록 지우기, 감싼 명령)을 네트워크로 돌린다. 격리된 attack-lab 파드는 3시간 뒤 그 작업이 지운다. 멈추기: `kubectl -n demo patch cronjob attack-runner -p '{"spec":{"suspend":true}}'`.
+공격 생성기 `demo/attack-runner` (CronJob) 는 3시간마다 시나리오 하나와 "조용한 공격"(둘러보기, kill, 지우기, 기록 지우기, 감싼 명령)을 네트워크로 돌린다. 격리된 attack-lab 파드는 3시간 뒤 그 작업이 지운다. 지금은 멈춰 두었다(`demo/attack-runner/cronjob.yaml` 의 `suspend: true`). 다시 돌리려면 그 값을 `false` 로 바꿔 커밋한다. Argo CD 가 저장소 값으로 맞추므로 `kubectl patch` 로 바꾸면 되돌려진다.
 
 전체 공격을 한 번에 다시 재현하고 시간을 재려면 `scripts/attack-replay.py` 를 쓴다 (이 스크립트는 자기가 격리시킨 attack-lab 파드를 끝날 때 지운다).

@@ -1,5 +1,5 @@
 # 저장소 연결: n8n 워크플로가 GitHub 에 쓰는 일은 모두 chat-gateway 가 이 목록이 허용한 만큼만 대신 한다
-# (kube-chatops services/chat-gateway/app/repos.py). 워크플로에는 연결 이름(model, workloads, policy)만 있다.
+# (kube-chatops services/chat-gateway-rs/src/repos). 워크플로에는 연결 이름(model, workloads, policy)만 있다.
 # 여기에 비밀은 없다. 인증은 chat-gateway 의 GitHub App(권장) 또는 토큰 하나 (deployment.yaml 의 env).
 #   repo           owner/name          branch         기본 브랜치 (없으면 main)
 #   file           용도가 파일 하나일 때 그 경로     paths / deny   고칠 수 있는 파일 / 그중 막을 파일 (`*` 는 `/` 도 넘는다)
