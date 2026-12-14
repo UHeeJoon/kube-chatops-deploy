@@ -30,6 +30,10 @@ spec:
     s3Credentials:
       accessKeyId: { name: aiops-pg-backup-s3, key: ACCESS_KEY_ID }
       secretAccessKey: { name: aiops-pg-backup-s3, key: ACCESS_SECRET_KEY }
+    # 압축 (12-14): archive_timeout 5분이라 거의 빈 16MiB WAL 이 하루 160개 넘게 쌓여 MinIO 볼륨이 차올랐다.
+    # 복구할 때는 플러그인이 알아서 푼다. 압축 전 WAL 은 보존 기간(14일)이 지나면 지워진다.
+    wal: { compression: gzip }
+    data: { compression: gzip }
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
