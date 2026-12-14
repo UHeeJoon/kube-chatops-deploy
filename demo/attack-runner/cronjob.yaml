@@ -2,7 +2,7 @@
 # 설계: langGraph docs/runtime-anomaly-judgement-design.md 3-1. 스크립트는 configmap.yaml.
 # 실제 알림이 Slack 으로 가고 에이전트가 조사한다 (하루 $5 한도, 같은 알림 4시간 묶음). 시나리오마다 하루 한 번.
 # 격리는 회차마다 하나: 차례 시나리오가 격리로 이어지지 않으면 투하·권한 상승·웹셸 반복 가운데 하나를 더 돈다 (JAIL_EVERY_RUN).
-# 멈추기: kubectl -n demo patch cronjob attack-runner -p '{"spec":{"suspend":true}}'
+# 멈춤 (12-14): 공격 시험을 끝내 suspend: true. 다시 돌리려면 false 로 바꾼다 (Argo 가 맞추므로 kubectl patch 는 되돌려진다).
 # 한 시나리오만 지금 돌리기: kubectl -n demo create job --from=cronjob/attack-runner attack-now (차례는 시각으로 정해진다)
 apiVersion: batch/v1
 kind: CronJob
@@ -11,6 +11,7 @@ metadata:
   namespace: demo
   labels: { app.kubernetes.io/name: attack-runner, app.kubernetes.io/part-of: kube-chatops }
 spec:
+  suspend: true
   schedule: "17 */3 * * *"
   timeZone: Asia/Seoul
   concurrencyPolicy: Forbid
