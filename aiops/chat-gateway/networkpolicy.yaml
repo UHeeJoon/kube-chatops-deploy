@@ -57,6 +57,9 @@ spec:
         - matchName: slack.com
         - matchPattern: "*.slack.com"
         - matchName: api.github.com
+        # CI job 로그: GitHub 이 서명된 주소로 넘겨준다 (302). gateway 는 이 두 곳일 때만 따라간다 (repos/broker.rs log_host_ok)
+        - matchPattern: "*.blob.core.windows.net"
+        - matchPattern: "*.actions.githubusercontent.com"
       toPorts:
         - ports:
             - { port: "443", protocol: TCP }
