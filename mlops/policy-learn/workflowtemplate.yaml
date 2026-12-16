@@ -36,7 +36,7 @@ spec:
   templateDefaults:
     retryStrategy: { limit: "2", retryPolicy: OnError }
     container:
-      image: ghcr.io/uheejoon/kube-chatops/policy-learn@sha256:a95a23f2b184fbb24139d9260e4515d4e8bf7bb7e2cf22633e4466c24e844626
+      image: ghcr.io/uheejoon/kube-chatops/policy-learn@sha256:ac55edd8ca6b2a7845d791a970a2f8b45766643cbd0ab07d1d616d20314e153c
       envFrom:
         - secretRef: { name: mlops-s3 }
       env:
