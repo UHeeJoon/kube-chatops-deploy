@@ -37,7 +37,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: app
-          image: ghcr.io/uheejoon/kube-chatops/agent@sha256:40d23d235aa9ffe0b171e55bef30a9c053ed3aeb0b78c3c37d906afbac60d0b0
+          image: ghcr.io/uheejoon/kube-chatops/agent@sha256:561fff4183feb8d3ef5eb1dcc571b9d0dbdeeca5e7ed60db6643856d6e66e1bd
           lifecycle:
             preStop: # 서비스 목록에서 빠지기 전에 닫으면 그 사이 들어온 접수 요청이 거절된다. 잠깐 기다렸다 내려간다
               sleep: { seconds: 5 }
