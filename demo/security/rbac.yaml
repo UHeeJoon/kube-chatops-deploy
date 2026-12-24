@@ -34,7 +34,7 @@ roleRef:
   kind: Role
   name: n8n-security-actions
 ---
-# 수정안 루프의 dry-run 계정(aiops/fix-dryrun)이 이 네임스페이스의 워크로드·ConfigMap·HPA 를 dry-run 할 수 있게 한다.
+# 수정안 루프의 dry-run 계정(aiops/fix-dryrun)이 이 네임스페이스의 워크로드·ConfigMap·HPA 와 새 리소스 수정안이 만들 종류를 dry-run 할 수 있게 한다.
 # "dry-run 만" 규칙은 homelab components/platform/rbac/kube-chatops-fix-dryrun.yaml (테넌트 저장소는 ClusterRole 을 가리킬 수 없어 Role 로 둔다)
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -42,15 +42,25 @@ metadata:
   name: kube-chatops-fix-dryrun
   namespace: demo
 rules:
+  # create 는 새 리소스 수정안(KubeScope 만들기 화면)의 dry-run 용. 없는 리소스의 server-side apply 는 create 도 본다
   - apiGroups: [apps]
     resources: [deployments, statefulsets, daemonsets]
-    verbs: [get, patch]
+    verbs: [get, create, patch]
   - apiGroups: [""]
-    resources: [configmaps]
-    verbs: [get, patch]
+    resources: [configmaps, services, persistentvolumeclaims, serviceaccounts]
+    verbs: [get, create, patch]
   - apiGroups: [autoscaling]
     resources: [horizontalpodautoscalers]
-    verbs: [get, patch]
+    verbs: [get, create, patch]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, create, patch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, create, patch]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, create, patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
