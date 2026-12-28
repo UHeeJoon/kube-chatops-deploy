@@ -44,7 +44,13 @@ spec:
             # 누가 무엇을 보는지는 agent 가 더 좁힌다 (연결된 사람은 KubeScope 권한, 아니면 BOT_NAMESPACES). ALLOWED_NAMESPACES 는 라벨이 없을 때만.
             - { name: OBSERVE_NAMESPACE_LABEL, value: "kube-chatops.io/observe=true" }
             - { name: ALLOWED_NAMESPACES, value: demo }
+            - { name: DEFAULT_NAMESPACE, value: demo } # 도구가 namespace 없이 불렸을 때
             - { name: ALERT_NAMESPACES, value: mlops }
+            - { name: ALLOWED_METRIC_PREFIXES, value: "node_,kube_node_,anomaly_,demo_" }
+            # 로그 선택자. 비우면 그 로그를 읽는 도구(waf_blocks, security_events, runtime_judgements)를 내놓지 않는다
+            - { name: WAF_LOKI_SELECTOR, value: '{namespace="demo", container="waf"}' }
+            - { name: TETRAGON_LOKI_SELECTOR, value: '{namespace="kube-system", container="export-stdout"}' }
+            - { name: JUDGE_LOKI_SELECTOR, value: '{namespace="mlops", container="judge"}' }
             - { name: SERVICE_NAME, value: mcp-observe }
             - name: POD_NAMESPACE
               valueFrom: { fieldRef: { fieldPath: metadata.namespace } }

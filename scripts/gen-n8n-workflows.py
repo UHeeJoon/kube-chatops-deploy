@@ -10,12 +10,17 @@ Argo CD 는 앱 폴더의 .json 도 매니페스트로 읽으므로 JSON 을 그
 import hashlib
 import json
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 src = Path(sys.argv[1])
 root = Path(__file__).resolve().parent.parent
-files = sorted(src.glob("*.json"))
+# 설치 값(주소, 역할)은 scripts/n8n-site.json 에 있고, 채우는 일은 소스 저장소의 n8n/render.py 가 한다
+filled = tempfile.TemporaryDirectory()
+subprocess.run([sys.executable, src.parent / "render.py", root / "scripts/n8n-site.json", filled.name], check=True, stdout=subprocess.DEVNULL)
+files = sorted(Path(filled.name).glob("*.json"))
 if not files:
     sys.exit(f"{src} 에 워크플로 JSON 이 없습니다")
 
