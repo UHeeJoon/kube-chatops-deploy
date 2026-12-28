@@ -1,0 +1,11 @@
+{
+  "agent_url": "http://agent.aiops.svc:8080",
+  "gateway_url": "http://chat-gateway.aiops.svc:8080",
+  "kubescope_ui": "https://scope.ascode.click",
+  "mlflow_url": "http://mlflow.mlops.svc:5000",
+  "mlflow_ui": "http://mlflow.ascode.click",
+  "model_predict_url": "http://demo-anomaly-predictor.mlops.svc/v1/models/demo-anomaly:predict",
+  "mlops": "on",
+  "roles": "U0B330BGTJA=operator",
+  "view": "KubeScope"
+}

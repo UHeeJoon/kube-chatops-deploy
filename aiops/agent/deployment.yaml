@@ -59,6 +59,16 @@ spec:
             - { name: MAX_REQUEST_USD, value: "0.6" }
             - { name: MAX_TOOL_CALLS, value: "15" }
             - { name: MAX_SECONDS, value: "180" }
+            # 이 클러스터의 값. 환경 설명은 조사 프롬프트의 '환경' 에 들어간다 (site.yaml)
+            - { name: SITE_NOTES_FILE, value: /site/notes.md }
+            - { name: BOT_NAMESPACES, value: demo } # KubeScope 계정을 연결하지 않은 질문과 알림 조사가 보는 곳
+            - { name: DEFAULT_NAMESPACE, value: demo } # mcp-observe 와 같게
+            - { name: WAF_NAMESPACE, value: demo }
+            - { name: ANOMALY_NAMESPACE, value: demo }
+            - { name: LIGHT_ALERTS, value: "DemoHighLatency,DemoHighErrorRate,DemoSinglePodAnomaly" }
+            - { name: GATEWAY_URL, value: "http://chat-gateway.aiops.svc:8080" }
+            - { name: ARGOCD_URL, value: "http://argocd-server.cicd.svc" }
+            - { name: FIX_DRYRUN_CHECK_NAMESPACE, value: monitoring }
             - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://tempo.monitoring.svc:4317" }
             # MCP 서버 목록 (이름=URL). 토큰은 Secret agent 의 MCP_TOKEN_<이름>. prometheus·loki·k8s 는 한 서버(mcp-observe)의 엔드포인트 셋
             - name: MCP_SERVERS
@@ -90,8 +100,10 @@ spec:
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
             - { name: fix-dryrun, mountPath: /var/run/secrets/fix-dryrun, readOnly: true }
+            - { name: site, mountPath: /site, readOnly: true }
       volumes:
         - { name: tmp, emptyDir: { sizeLimit: 64Mi } }
+        - { name: site, configMap: { name: agent-site } }
         - name: fix-dryrun
           projected:
             sources:
