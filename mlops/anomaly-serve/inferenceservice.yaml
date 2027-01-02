@@ -15,7 +15,7 @@ spec:
     maxReplicas: 1
     containers:
       - name: kserve-container
-        image: ghcr.io/uheejoon/kube-chatops/anomaly-serve@sha256:ebe175e7172270d6a0d4921114cf5c0104995f0b9f7023112c7458a226b23f64
+        image: ghcr.io/uheejoon/kube-chatops/anomaly-serve@sha256:0e910e0689b41f0ef1ddde763c0deb4e9c039217d2c49724706f3baea988a29c
         args: [--model_name=demo-anomaly, --http_port=8080]
         env:
           - name: STORAGE_URI

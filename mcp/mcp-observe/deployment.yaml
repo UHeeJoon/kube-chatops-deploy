@@ -33,7 +33,7 @@ spec:
             matchLabels: { app.kubernetes.io/name: mcp-observe }
       containers:
         - name: app
-          image: ghcr.io/uheejoon/kube-chatops/mcp-observe@sha256:5f72e3d78c400d923d9ee1c3ebafab6f66e2f35d8eea80f72059419ca52c2eb5
+          image: ghcr.io/uheejoon/kube-chatops/mcp-observe@sha256:8e567bbe0165c0fc8732cbe94728ec3bedc0cc122679c74d8b4b5b6afe862894
           ports:
             - { name: http, containerPort: 8080 }
             - { name: metrics, containerPort: 9090 }

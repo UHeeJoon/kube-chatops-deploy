@@ -24,7 +24,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: mlflow
-          image: ghcr.io/uheejoon/kube-chatops/mlflow@sha256:60ea68cf3e42f88df0b09fd57dd627c0ce509148cfcf816b281031a4835c5a67
+          image: ghcr.io/uheejoon/kube-chatops/mlflow@sha256:c82cb77852282eaa3eb1f600d5a9acea37580a1b3c7da1685306726346b8656b
           ports:
             - { name: http, containerPort: 5000 }
           envFrom:

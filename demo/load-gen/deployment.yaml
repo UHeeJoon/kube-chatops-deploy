@@ -21,7 +21,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: load-gen
-          image: ghcr.io/uheejoon/kube-chatops/load-gen@sha256:0e0092b3d2a4fd9ab2730b0d1d191309a17ad0d1960a26a9e5c3dc35e9f8a558
+          image: ghcr.io/uheejoon/kube-chatops/load-gen@sha256:8e74f346c8195fdab5dd88fbc2ed3ac070761fd79fe54011a8dc3b1d381d5303
           ports:
             - { name: metrics, containerPort: 9100 }
             - { name: control, containerPort: 9101 } # 요청 급감 장애 주입 (kubectl exec 로 localhost 에서만 부른다)
